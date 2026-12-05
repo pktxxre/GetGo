@@ -163,18 +163,20 @@ export default function QuestList() {
       {/* Chrome is now fixed rather than scrolling away: with four swipeable pages under it,
           a header that belongs to page one would slide out from under pages two to four.
           Pinterest pins its header for the same reason. */}
-      <View style={styles.chrome}>
-        <Text style={styles.wordmark}>getgo</Text>
-        <Text style={styles.cityLine}>{countLabel}</Text>
-      </View>
+      <View style={styles.column}>
+        <View style={styles.chrome}>
+          <Text style={styles.wordmark}>getgo</Text>
+          <Text style={styles.cityLine}>{countLabel}</Text>
+        </View>
 
-      <TabRail
-        tabs={TABS}
-        activeIndex={active}
-        onSelect={goToPage}
-        scrollX={scrollX}
-        pageWidth={width}
-      />
+        <TabRail
+          tabs={TABS}
+          activeIndex={active}
+          onSelect={goToPage}
+          scrollX={scrollX}
+          pageWidth={width}
+        />
+      </View>
 
       <Animated.ScrollView
         ref={pager as never}
@@ -345,7 +347,18 @@ const styles = StyleSheet.create({
   page: {
     flex: 1,
   },
+  // DESIGN.md → Grid: max content width 1180. The pages stay full-width so paging still moves
+  // by one viewport; the chrome and the grid inside them share one centred column. A no-op on
+  // phones and tablets.
+  column: {
+    width: '100%',
+    maxWidth: layout.maxContentWidth,
+    alignSelf: 'center',
+  },
   pageContent: {
+    width: '100%',
+    maxWidth: layout.maxContentWidth,
+    alignSelf: 'center',
     paddingHorizontal: layout.masonryMargin,
     paddingTop: space.md,
   },
