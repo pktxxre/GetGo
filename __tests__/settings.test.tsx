@@ -93,6 +93,13 @@ describe('SettingsScreen', () => {
     expect(mockPush).toHaveBeenCalledWith('/guidelines');
   });
 
+  // App Store Connect needs a reachable privacy policy URL; the in-app door to it is this link.
+  it('links to the privacy policy', () => {
+    render(<SettingsScreen />);
+    fireEvent.press(screen.getByText('privacy'));
+    expect(mockPush).toHaveBeenCalledWith('/privacy');
+  });
+
   it('contact us opens the published support contact', () => {
     render(<SettingsScreen />);
     fireEvent.press(screen.getByText('contact us'));
