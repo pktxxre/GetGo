@@ -21,11 +21,11 @@ const ITEMS: { key: NavKey; label: string }[] = [
  * full-width docked tab bar.
  *
  * ⚠️ Two DESIGN.md departures, both deliberate and owner-approved:
- *   1. DESIGN.md "Deleted on purpose" removes the bottom tab bar on *web* (four of five tabs are
- *      locked doors to a cold visitor) but keeps it "in the native app" — this is the native one,
- *      so it's in scope. It carries three doors, not five, and none of them is locked: a stranger
+ *   1. DESIGN.md "Deleted on purpose" removes the five-tab bar on web (four of five tabs are
+ *      locked doors to a cold visitor). This nav ships on web AND native (Decisions Log,
+ *      2026-12-05): it carries three doors, not five, and none of them is locked: a stranger
  *      tapping `post` or `you` meets the auth sheet at the moment of intent, which is the shape
- *      the product already uses for `save it`.
+ *      the product already uses for `save it`. It is also web's only way to post.
  *   2. "Nothing is a pill" is relaxed for *floating chrome only*. A pill that hovers over
  *      photographs reads as chrome and stays out of the way; a 4px rectangle there reads as a
  *      piece of the page that has come loose. In-body buttons are still 4px.
