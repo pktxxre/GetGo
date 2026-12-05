@@ -29,7 +29,7 @@ const COLLECTED: [string, string][] = [
     'roughly where a quest happened',
     'only when you add a location to a post, or ask for quests near you. you can say no and the app still works.',
   ],
-  ['an anonymous id', 'a random number on your device so we can count how many people showed up. once you sign in it’s linked to your account, so we can count who signed up. it isn’t tied to your phone or any ad network.'],
+  ['an anonymous id', 'a random number on your device so we can count how many people showed up. once you sign in it’s linked to your account, so we can count who signed up; deleting your account removes that link. it isn’t tied to your phone or any ad network.'],
 ];
 
 export default function PrivacyScreen() {
