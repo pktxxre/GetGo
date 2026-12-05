@@ -7,7 +7,7 @@
 --   · a select policy (or execute on PUBLIC) appearing later → the visitor→account map leaks.
 
 begin;
-select plan(16);
+select plan(17);
 
 -- Baselines first, before this test inserts anything. `supabase/seed.sql` is committed data that a
 -- rollback doesn't remove, so asserting an absolute count here would wire the test to the seed's
@@ -145,13 +145,22 @@ select is(
   'savers counts visitors linked to an account with a real save row, not the lurker'
 );
 select is(
-  (select posters from public.funnel_metrics(7))::int - (select posters from baseline)::int, 1,
-  'posters counts the visitor whose account actually posted'
+  (select posters from public.funnel_metrics(7))::int - (select posters from baseline)::int, 0,
+  'a poster who never saved is not a saver-to-poster conversion (029)'
 );
 -- Two posts went in, one of them soft-deleted; only the live one may move the volume gate.
 select is(
   (select posts_total from public.funnel_metrics(7))::int - (select posts_total from baseline)::int, 1,
   'posts_total counts real posts and ignores a soft-deleted one'
+);
+
+-- Gate #2 is the share OF SAVERS who post. The disjoint saver/poster above is not a conversion;
+-- once the posting account also saves, it belongs to that cohort (regardless of action order).
+insert into public.saves (user_id, template_id)
+  values ('55555555-5555-5555-5555-555555555555', 'c1000000-0000-0000-0000-000000000000');
+select is(
+  (select posters from public.funnel_metrics(7))::int - (select posters from baseline)::int, 1,
+  'an account that both saved and posted after arrival counts as a posting saver'
 );
 
 select * from finish();
