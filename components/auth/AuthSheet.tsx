@@ -17,7 +17,16 @@ import { claimHandle, fetchMyHandle, HandleTakenError, validateHandle } from '..
  * Errors surface inline under the field — never a toast, never a modal alert (DESIGN.md →
  * Action failures). `onAuthed` fires once there's a usable identity (verified + handled).
  */
-export function AuthSheet({ onClose, onAuthed }: { onClose: () => void; onAuthed: () => void }) {
+export function AuthSheet({
+  onClose,
+  onAuthed,
+  title = 'save it to your log',
+}: {
+  onClose: () => void;
+  onAuthed: () => void;
+  /** Names what signing in is *for*. Defaults to the save gate; `you` and `post` pass their own. */
+  title?: string;
+}) {
   const { sendCode, verifyCode } = useSession();
   const [step, setStep] = useState<'email' | 'code' | 'handle'>('email');
   const [email, setEmail] = useState('');
@@ -80,7 +89,7 @@ export function AuthSheet({ onClose, onAuthed }: { onClose: () => void; onAuthed
           <Text style={styles.close}>← BACK</Text>
         </Pressable>
 
-        <Text style={styles.title}>{step === 'handle' ? 'pick your handle' : 'save it to your log'}</Text>
+        <Text style={styles.title}>{step === 'handle' ? 'pick your handle' : title}</Text>
 
         {step === 'code' ? (
           <>

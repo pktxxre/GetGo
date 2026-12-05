@@ -262,7 +262,7 @@ export default function Compose() {
         </Pressable>
       </View>
 
-      {showAuth ? <AuthSheet onClose={() => setShowAuth(false)} onAuthed={onAuthed} /> : null}
+      {showAuth ? <AuthSheet title="post it to your log" onClose={() => setShowAuth(false)} onAuthed={onAuthed} /> : null}
     </View>
   );
 }

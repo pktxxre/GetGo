@@ -134,7 +134,7 @@ export default function YouScreen() {
   // No session (a cold deep link to /you) — capture identity, then the grid renders itself once
   // the session context updates. Closing goes home rather than dead-ending on a blank page.
   if (!uid) {
-    return <AuthSheet onClose={() => router.replace('/')} onAuthed={() => {}} />;
+    return <AuthSheet title="open your log" onClose={() => router.replace('/')} onAuthed={() => {}} />;
   }
 
   // Only the quests tab can hard-fail the whole screen; a saved failure is handled on its page.

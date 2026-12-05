@@ -214,6 +214,7 @@ export default function QuestList() {
           to go — the same auth-at-the-moment-of-intent shape as `save it`. */}
       {showAuth ? (
         <AuthSheet
+          title="open your log"
           onClose={() => setShowAuth(false)}
           onAuthed={() => {
             setShowAuth(false);
