@@ -77,8 +77,10 @@ export default function QuestSheet() {
   const initialIndex = useRef(Math.max(0, items.findIndex((i) => i.id === params.id))).current;
   const [active, setActive] = useState(initialIndex);
 
-  // Declared before onPageSettled, which resets it on every page change.
+  // Neighbours stay mounted and retain their vertical scroll. Remember each mounted page's
+  // top state so swiping back to a scrolled article can't accidentally enable dismissal.
   const atTop = useRef(true);
+  const pageAtTop = useRef(new Map<number, boolean>());
   const pagerRef = useRef<ScrollView>(null);
   const laidOut = useRef(false);
 
@@ -86,9 +88,11 @@ export default function QuestSheet() {
     const index = Math.round(e.nativeEvent.contentOffset.x / width);
     if (index === active) return;
     setActive(index);
-    // A page you have just swiped to starts at its top, and its own onScroll won't fire to say
-    // so. Without this the drag-to-dismiss stays disabled on every page after the first.
-    atTop.current = true;
+    atTop.current = pageAtTop.current.get(index) ?? true;
+    // Outside this window QuestPage unmounts. Its next mount starts at the top again.
+    for (const page of pageAtTop.current.keys()) {
+      if (Math.abs(page - index) > 1) pageAtTop.current.delete(page);
+    }
   };
   const settleOnWeb = useWebPageSettle(onPageSettled);
 
@@ -183,6 +187,10 @@ export default function QuestSheet() {
             useNativeDriver: true,
           }).start(close);
         } else {
+          if (reducedRef.current) {
+            dragY.setValue(0);
+            return;
+          }
           Animated.timing(dragY, {
             toValue: 0,
             duration: motion.micro,
@@ -274,6 +282,7 @@ export default function QuestSheet() {
                   onHeroRect={i === initialIndex ? onHeroRect : undefined}
                   topLeft={back}
                   onScrollY={(y) => {
+                    pageAtTop.current.set(i, y <= 1);
                     if (i === active) atTop.current = y <= 1;
                   }}
                 />

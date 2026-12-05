@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { color, layout, space, type } from '../../theme/tokens';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 type Measure = { x: number; width: number };
 
@@ -29,6 +30,7 @@ type Props = {
 export function TabRail({ tabs, activeIndex, onSelect, scrollX, pageWidth }: Props) {
   const [measures, setMeasures] = useState<Record<number, Measure>>({});
   const railRef = useRef<ScrollView>(null);
+  const reduced = useReducedMotion();
 
   const ready = tabs.every((_, i) => measures[i]) && pageWidth > 0;
 
@@ -37,8 +39,8 @@ export function TabRail({ tabs, activeIndex, onSelect, scrollX, pageWidth }: Pro
   useEffect(() => {
     const m = measures[activeIndex];
     if (!m) return;
-    railRef.current?.scrollTo({ x: Math.max(0, m.x - space.xxl), animated: true });
-  }, [activeIndex, measures]);
+    railRef.current?.scrollTo({ x: Math.max(0, m.x - space.xxl), animated: !reduced });
+  }, [activeIndex, measures, reduced]);
 
   // scrollX / pageWidth is a fractional tab index; map it onto measured label geometry.
   //
