@@ -5,7 +5,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useFonts, Fraunces_400Regular, Fraunces_500Medium } from '@expo-google-fonts/fraunces';
 import { SchibstedGrotesk_400Regular, SchibstedGrotesk_600SemiBold } from '@expo-google-fonts/schibsted-grotesk';
 import { MartianMono_500Medium } from '@expo-google-fonts/martian-mono';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { color } from '../theme/tokens';
 import { ErrorBoundary } from '../components/shell/ErrorBoundary';
@@ -37,6 +37,16 @@ export const unstable_settings = { initialRouteName: 'index' };
 // in system SF and visibly reflows to Fraunces/Schibsted/Martian Mono once they load. The keys
 // here MUST match theme/tokens.ts `font` exactly, or a fontFamily silently falls back to SF.
 SplashScreen.preventAutoHideAsync().catch(() => {});
+
+// DESIGN.md → Accessibility floor: visible focus on web. The browser default ring is blue,
+// which is off-palette (and biro blue is reserved for saved state). Ink keeps focus obvious
+// without a third accent. Keyboard-only via :focus-visible, so taps don't draw a ring.
+if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getElementById('getgo-focus')) {
+  const style = document.createElement('style');
+  style.id = 'getgo-focus';
+  style.textContent = `:focus-visible { outline: 2px solid ${color.ink}; outline-offset: 2px; }`;
+  document.head.appendChild(style);
+}
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
