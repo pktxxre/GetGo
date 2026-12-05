@@ -17,6 +17,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { color, layout, motion, space, type } from '../../theme/tokens';
 import { useFeedList } from '../../lib/feedList';
 import { PAGER_PAGE_WEB, useWebPageSettle } from '../../lib/pager';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { QuestPage, type HeroRect } from '../../components/quest/QuestPage';
 import type { FeedItem } from '../../lib/feed';
 
@@ -96,10 +97,22 @@ export default function QuestSheet() {
   const [target, setTarget] = useState<HeroRect | null>(null);
   const [flying, setFlying] = useState(!!origin);
   const started = useRef(false);
+  // DESIGN.md → Accessibility: reduce motion is honoured for the shared-element transition.
+  // Read through a ref because the OS answer arrives async and the gesture handlers below are
+  // created once.
+  const reduced = useReducedMotion();
+  const reducedRef = useRef(reduced);
+  reducedRef.current = reduced;
 
   const onHeroRect = (rect: HeroRect) => {
     if (started.current || !origin) return;
     started.current = true;
+    if (reducedRef.current) {
+      // No flight: land on the end state. The quest is on screen at once, nothing moves.
+      progress.setValue(1);
+      setFlying(false);
+      return;
+    }
     setTarget(rect);
     Animated.timing(progress, {
       toValue: 1,
@@ -158,12 +171,17 @@ export default function QuestSheet() {
         const shouldClose = g.dy > 140 || g.vy > 0.8;
         if (shouldClose) {
           closing.current = true;
+          const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
+          if (reducedRef.current) {
+            close();
+            return;
+          }
           Animated.timing(dragY, {
             toValue: 900,
             duration: motion.micro,
             easing: Easing.out(Easing.quad),
             useNativeDriver: true,
-          }).start(() => (router.canGoBack() ? router.back() : router.replace('/')));
+          }).start(close);
         } else {
           Animated.timing(dragY, {
             toValue: 0,
@@ -179,11 +197,15 @@ export default function QuestSheet() {
 
   // The sheet shrinks slightly and the backdrop thins as it is pulled away, so the feed
   // underneath comes back as you drag — the same read as the reference's dismissal.
-  const dragScale = dragY.interpolate({
-    inputRange: [0, 600],
-    outputRange: [1, 0.86],
-    extrapolate: 'clamp',
-  });
+  // Under reduce motion the sheet still follows the finger (direct manipulation, not animation)
+  // but doesn't shrink.
+  const dragScale = reduced
+    ? 1
+    : dragY.interpolate({
+        inputRange: [0, 600],
+        outputRange: [1, 0.86],
+        extrapolate: 'clamp',
+      });
   const dragFade = dragY.interpolate({
     inputRange: [0, 400],
     outputRange: [1, 0],

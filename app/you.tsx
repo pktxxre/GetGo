@@ -16,6 +16,7 @@ import { color, layout, space, type } from '../theme/tokens';
 import { useSession } from '../lib/auth';
 import { useFeedList } from '../lib/feedList';
 import { PAGER_PAGE_WEB, useWebPageSettle } from '../lib/pager';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { fetchMyHandle } from '../lib/profile';
 import { useUserPosts } from '../hooks/useUserPosts';
 import { useSavedQuests } from '../hooks/useSavedQuests';
@@ -117,13 +118,15 @@ export default function YouScreen() {
     publish(visibleItems);
   }, [visibleItems, publish]);
 
+  const reduced = useReducedMotion();
   const goToPage = (index: number) => {
     if (index === active) return;
     setJumpFrom(active);
     if (jumpTimer.current) clearTimeout(jumpTimer.current);
     jumpTimer.current = setTimeout(endJump, 600);
     setActive(index);
-    pager.current?.scrollTo({ x: index * width, animated: true });
+    // Reduce motion: cut to the page instead of sliding across the ones in between.
+    pager.current?.scrollTo({ x: index * width, animated: !reduced });
   };
 
   const onPageSettled = (e: NativeSyntheticEvent<NativeScrollEvent>) => {

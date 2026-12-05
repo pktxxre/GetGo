@@ -14,6 +14,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, layout, space, type } from '../theme/tokens';
 import { PAGER_PAGE_WEB, useWebPageSettle } from '../lib/pager';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useFeed } from '../hooks/useFeed';
 import { useNearby } from '../hooks/useNearby';
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
@@ -115,13 +116,15 @@ export default function QuestList() {
     return i >= lo && i <= hi;
   };
 
+  const reduced = useReducedMotion();
   const goToPage = (index: number) => {
     if (index === active) return;
     setJumpFrom(active);
     if (jumpTimer.current) clearTimeout(jumpTimer.current);
     jumpTimer.current = setTimeout(endJump, 600);
     setActive(index);
-    pager.current?.scrollTo({ x: index * width, animated: true });
+    // Reduce motion: cut to the page instead of sliding across the ones in between.
+    pager.current?.scrollTo({ x: index * width, animated: !reduced });
   };
 
   // The pager is the source of truth for which tab is selected — a swipe and a tap both end

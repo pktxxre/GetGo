@@ -5,6 +5,7 @@ import { color, layout, motion, space, type } from '../../theme/tokens';
 import type { FeedItem } from '../../lib/feed';
 import { ordinalize } from '../../lib/format';
 import { GradedImage } from '../GradedImage';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 /** How long a tap waits for the photo's rect before opening without the zoom. */
 const MEASURE_TIMEOUT_MS = 150;
@@ -63,12 +64,15 @@ export function QuestTile({ item }: { item: FeedItem }) {
   // Pinterest depresses a tile under the finger. Scale only, ~90ms (half the 180ms micro
   // budget), no spring — DESIGN.md bans bounce; this is a press acknowledgement, not a flourish.
   const scale = useRef(new Animated.Value(1)).current;
-  const press = (to: number) =>
+  const reduced = useReducedMotion();
+  const press = (to: number) => {
+    if (reduced) return; // reduce motion: the tap still opens the quest, the tile just doesn't dip
     Animated.timing(scale, {
       toValue: to,
       duration: motion.micro * 0.5,
       useNativeDriver: true,
     }).start();
+  };
 
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
