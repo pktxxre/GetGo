@@ -96,6 +96,11 @@ a decision recorded above:
 
 - Local Supabase + apply migrations: `supabase start` then `supabase db reset` (reset is
   destructive — it wipes local data and replays migrations from scratch).
+- **Curated content (D15):** `content/quests.json` is data, never a migration. `npm run
+  catalog:check` previews offline, `catalog:plan` emits reviewable SQL, and `catalog:import`
+  applies only to this workspace's local Supabase. Link only real public origin posts; the
+  importer never manufactures completions or overwrites user-created templates. See
+  `content/README.md`; `npm run test:catalog:db` checks local import replay and first-save races.
 - **Sign-in codes: `npm run otp -- <email>`.** The local stack sends no mail at all — every
   email is captured by Mailpit on <http://127.0.0.1:54324> and never reaches an inbox, so "no
   email arrived" locally is expected and the account was still created. On the hosted project
