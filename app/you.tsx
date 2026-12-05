@@ -1,33 +1,47 @@
-import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Animated,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, layout, space, type } from '../theme/tokens';
 import { useSession } from '../lib/auth';
+import { useFeedList } from '../lib/feedList';
 import { fetchMyHandle } from '../lib/profile';
 import { useUserPosts } from '../hooks/useUserPosts';
 import { useSavedQuests } from '../hooks/useSavedQuests';
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
 import { Masonry, columnCountForWidth } from '../components/feed/Masonry';
+import { TabRail } from '../components/feed/TabRail';
 import { TilePlaceholder } from '../components/shell/Placeholder';
 import { StateScreen } from '../components/shell/StateScreen';
 import { BackLink } from '../components/shell/BackLink';
 import { AuthSheet } from '../components/auth/AuthSheet';
-import { SHELL_COPY } from '../components/shell/copy';
+import { SHELL_COPY, STATE_COPY } from '../components/shell/copy';
 
 /**
  * Your own quests + saved log — the self-profile the feed had no door to. You reach anyone
  * else's page by tapping a byline, but there was never a "me" entry, so your own posts, your
  * saved collection, and (deliberately) the only route to `delete_account` were all unreachable.
- * The front door's "you" link lands here.
+ * The floating nav's "you" chip lands here.
  *
- * Two text tabs, same shape as the front door: **quests** (what you've posted) and **saved**
- * (what you've saved to do). Both reuse the feed's grid + state components — no new visual
- * language. RLS means "quests" shows your private posts too (you're the author) without an
- * `is this me?` branch; "saved" is scoped by `saves_own_read`. A signed-out cold deep link gets
- * the auth sheet, then the grid fills in once the session context updates.
+ * Two tabs, same mechanics as the front door — a shared `TabRail` over a swipeable pager, so
+ * the two surfaces behave identically rather than merely looking alike. Both pages reuse the
+ * feed's grid + state components: no new visual language. RLS means "quests" shows your private
+ * posts too (you're the author) without an `is this me?` branch; "saved" is scoped by
+ * `saves_own_read`. A signed-out cold deep link gets the auth sheet, then the grid fills in once
+ * the session context updates.
  */
 const TABS = ['quests', 'saved'] as const;
-type Tab = (typeof TABS)[number];
+const SAVED_INDEX = TABS.indexOf('saved');
 
 const LOADING_ASPECTS = [0.72, 0.9, 0.8, 0.66, 0.84, 0.76];
 
@@ -35,19 +49,16 @@ export default function YouScreen() {
   const { session } = useSession();
   const uid = session?.user?.id;
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const columns = columnCountForWidth(width);
 
-  const [active, setActive] = useState<Tab>(TABS[0]);
-  const quests = useUserPosts(uid);
-  // Saved loads lazily — only once you actually open the saved tab (mirrors nearby).
-  const saved = useSavedQuests(uid, active === 'saved');
+  const [active, setActive] = useState(0);
+  const pager = useRef<ScrollView>(null);
+  const scrollX = useRef(new Animated.Value(0)).current;
 
-  const isSaved = active === 'saved';
-  const items = isSaved ? saved.items : quests.items;
-  const status = isSaved ? saved.status : quests.status;
-  const reload = isSaved ? saved.reload : quests.reload;
-  // 'idle' is saved's pre-fetch tick; treat it as loading so there's no empty flash.
-  const showLoading = useDelayedLoading(status === 'loading' || (isSaved && status === 'idle'));
+  const quests = useUserPosts(uid);
+  // Saved loads lazily — only once you actually reach the saved tab (mirrors nearby).
+  const saved = useSavedQuests(uid, active === SAVED_INDEX);
 
   // Title with your handle. Prefer a direct lookup (covers the empty-log case), fall back to a
   // fetched post's author.
@@ -63,59 +74,175 @@ export default function YouScreen() {
     };
   }, [uid]);
 
+  // Keep the pager aligned to the selected tab when the viewport width changes (rotation, iPad
+  // split view). Page offsets are absolute pixels, so without this a rotation leaves the pager
+  // parked between two pages — and `onMomentumScrollEnd` never fires to correct it.
+  useEffect(() => {
+    pager.current?.scrollTo({ x: active * width, animated: false });
+    scrollX.setValue(active * width);
+    // `active` is deliberately not a dependency: this corrects for width changes only, and
+    // selecting a tab already scrolls the pager itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [width]);
+
+
+  // While a tab *tap* animates the pager across intermediate pages, those pages must stay
+  // mounted or the user watches blank panels fly past. `jumpFrom` widens the mount window to
+  // cover the whole travel for the duration of the animation, and is cleared when the scroll
+  // settles. The timeout is a backstop: a programmatic scroll that is interrupted mid-flight
+  // may never fire `onMomentumScrollEnd`, and a stuck `jumpFrom` would silently pin extra
+  // pages in memory.
+  const [jumpFrom, setJumpFrom] = useState<number | null>(null);
+  const jumpTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (jumpTimer.current) clearTimeout(jumpTimer.current); }, []);
+
+  const endJump = () => {
+    if (jumpTimer.current) clearTimeout(jumpTimer.current);
+    jumpTimer.current = null;
+    setJumpFrom(null);
+  };
+
+  /** Should page `i` be mounted right now? Current page ± 1, plus anything being flown over. */
+  const shouldMount = (i: number) => {
+    const lo = Math.min(active, jumpFrom ?? active) - 1;
+    const hi = Math.max(active, jumpFrom ?? active) + 1;
+    return i >= lo && i <= hi;
+  };
+
+  // Publish the visible tab's items so the quest sheet carousels through your log, not the feed.
+  const { publish } = useFeedList();
+  const visibleItems = active === SAVED_INDEX ? saved.items : quests.items;
+  useEffect(() => {
+    publish(visibleItems);
+  }, [visibleItems, publish]);
+
+  const goToPage = (index: number) => {
+    if (index === active) return;
+    setJumpFrom(active);
+    if (jumpTimer.current) clearTimeout(jumpTimer.current);
+    jumpTimer.current = setTimeout(endJump, 600);
+    setActive(index);
+    pager.current?.scrollTo({ x: index * width, animated: true });
+  };
+
+  const onPageSettled = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const index = Math.round(e.nativeEvent.contentOffset.x / width);
+    if (index !== active) setActive(index);
+    endJump();
+  };
+
   // No session (a cold deep link to /you) — capture identity, then the grid renders itself once
   // the session context updates. Closing goes home rather than dead-ending on a blank page.
   if (!uid) {
     return <AuthSheet onClose={() => router.replace('/')} onAuthed={() => {}} />;
   }
 
-  if (status === 'error') return <StateScreen kind="failed" onPrimary={reload} />;
+  // Only the quests tab can hard-fail the whole screen; a saved failure is handled on its page.
+  if (quests.status === 'error') return <StateScreen kind="failed" onPrimary={quests.reload} />;
 
   const title = handle ?? quests.items[0]?.handle ?? null;
+
+  return (
+    <View style={[styles.root, { paddingTop: insets.top + space.sm }]}>
+      <View style={styles.header}>
+        <View style={styles.topRow}>
+          <BackLink />
+          <Pressable
+            onPress={() => router.push('/settings')}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="settings"
+          >
+            <Text style={styles.settingsLink}>settings</Text>
+          </Pressable>
+        </View>
+
+        <Text style={styles.title}>{title ? `@${title}` : 'your quests'}</Text>
+      </View>
+
+      <TabRail tabs={TABS} activeIndex={active} onSelect={goToPage} scrollX={scrollX} pageWidth={width} />
+
+      <Animated.ScrollView
+        ref={pager as never}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], {
+          useNativeDriver: true,
+        })}
+        scrollEventThrottle={16}
+        onMomentumScrollEnd={onPageSettled}
+        style={styles.pager}
+      >
+        {TABS.map((tab, i) => {
+          const isSaved = i === SAVED_INDEX;
+          return (
+            <View key={tab} style={{ width }}>
+              {!shouldMount(i) ? null : (
+                <LogPage
+                  columns={columns}
+                  bottomInset={insets.bottom}
+                  items={isSaved ? saved.items : quests.items}
+                  status={isSaved ? saved.status : quests.status}
+                  reload={isSaved ? saved.reload : quests.reload}
+                  isSaved={isSaved}
+                />
+              )}
+            </View>
+          );
+        })}
+      </Animated.ScrollView>
+    </View>
+  );
+}
+
+/** One swipeable page of the log: your posted quests, or your saved collection. */
+function LogPage({
+  items,
+  status,
+  reload,
+  columns,
+  isSaved,
+  bottomInset,
+}: {
+  items: ReturnType<typeof useUserPosts>['items'];
+  status: string;
+  reload: () => void;
+  columns: number;
+  isSaved: boolean;
+  bottomInset: number;
+}) {
+  // 'idle' is saved's pre-fetch tick; treat it as loading so there's no empty flash.
+  const showLoading = useDelayedLoading(status === 'loading' || (isSaved && status === 'idle'));
   const emptyLine = isSaved ? SHELL_COPY.emptySaved : SHELL_COPY.emptySelf;
   const emptyBody = isSaved ? SHELL_COPY.emptySavedBody : SHELL_COPY.emptySelfBody;
 
   return (
     <ScrollView
       style={styles.page}
-      contentContainerStyle={styles.pageContent}
+      contentContainerStyle={[styles.pageContent, { paddingBottom: bottomInset + space.xxl }]}
       showsVerticalScrollIndicator={false}
     >
-      <View style={styles.topRow}>
-        <BackLink />
-        <Pressable
-          onPress={() => router.push('/settings')}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel="settings"
-        >
-          <Text style={styles.settingsLink}>settings</Text>
-        </Pressable>
-      </View>
-
-      <Text style={styles.title}>{title ? `@${title}` : 'your quests'}</Text>
-
-      {/* Text tabs, same idiom as the front door: active gets a 2px green underline. */}
-      <View style={styles.tabs}>
-        {TABS.map((tab) => {
-          const tabActive = tab === active;
-          return (
-            <Pressable key={tab} onPress={() => setActive(tab)} hitSlop={8}>
-              <View style={styles.tabWrap}>
-                <Text style={[styles.tabLabel, tabActive && styles.tabLabelActive]}>{tab}</Text>
-                <View style={[styles.tabUnderline, tabActive && styles.tabUnderlineActive]} />
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
-
       {status === 'ready' && items.length > 0 ? <Masonry items={items} columns={columns} /> : null}
 
       {status === 'ready' && items.length === 0 ? (
         <View style={styles.empty} accessibilityLiveRegion="polite">
           <Text style={styles.emptyLine}>{emptyLine.toUpperCase()}</Text>
           <Text style={styles.emptyHint}>{emptyBody}</Text>
+        </View>
+      ) : null}
+
+      {/* A failed *saved* fetch is handled inline, not as a full-screen takeover: the quests
+          tab beside it may have loaded perfectly well, and blanking the screen would take it
+          away too. (The quests tab's own failure still owns the whole screen — it is the
+          page you arrived for.) */}
+      {status === 'error' ? (
+        <View style={styles.empty} accessibilityLiveRegion="polite">
+          <Text style={styles.emptyLine}>{STATE_COPY.failed.stamp.toUpperCase()}</Text>
+          <Text style={styles.emptyHint}>{STATE_COPY.failed.body}</Text>
+          <Text style={styles.retry} onPress={reload} accessibilityRole="button">
+            {SHELL_COPY.retry}
+          </Text>
         </View>
       ) : null}
 
@@ -138,29 +265,26 @@ export default function YouScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: color.ground },
+  root: { flex: 1, backgroundColor: color.ground },
+  header: { paddingHorizontal: layout.masonryMargin },
+  page: { flex: 1 },
   pageContent: {
-    paddingTop: space.huge,
     paddingHorizontal: layout.masonryMargin,
-    paddingBottom: space.xxl,
+    paddingTop: space.md,
   },
+  pager: { flex: 1 },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   settingsLink: { ...type.dataLine, color: color.ink },
-  title: { ...type.detailTitle, color: color.ink, marginTop: space.md, marginBottom: space.xl },
-  tabs: { flexDirection: 'row', gap: space.lg, marginBottom: space.xxl },
-  tabWrap: { alignItems: 'center' },
-  tabLabel: { ...type.secondary, color: color.inkMuted, paddingBottom: space.xs },
-  tabLabelActive: { color: color.ink },
-  tabUnderline: { height: 2, alignSelf: 'stretch', backgroundColor: 'transparent' },
-  tabUnderlineActive: { backgroundColor: color.brand },
+  title: { ...type.detailTitle, color: color.ink, marginTop: space.md, marginBottom: space.lg },
   loadingRow: { flexDirection: 'row', gap: layout.gutter },
-  loadingColumn: { flex: 1, gap: space.xl },
+  loadingColumn: { flex: 1, gap: layout.gutter + space.xs },
   loadingLine: { ...type.microLabel, color: color.inkMuted, marginTop: space.xl },
   empty: { paddingTop: space.huge, alignItems: 'center', gap: space.md },
   emptyLine: { ...type.microLabel, color: color.inkMuted },
   emptyHint: { ...type.secondary, color: color.inkMuted, textAlign: 'center', maxWidth: 280 },
+  retry: { ...type.dataLine, color: color.ink, textDecorationLine: 'underline', marginTop: space.sm },
 });

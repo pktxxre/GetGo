@@ -10,27 +10,30 @@
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/netinfo": "12.0.1",
     "@supabase/supabase-js": "^2.112.3",
-    "expo": "~57.0.12",
-    "expo-camera": "~57.0.3",
+    "expo": "~57.0.32",
+    "expo-camera": "~57.0.6",
+    "expo-constants": "~57.0.23",
     "expo-font": "~57.0.2",
-    "expo-image": "~57.0.2",
-    "expo-image-manipulator": "~57.0.9",
-    "expo-image-picker": "~57.0.12",
-    "expo-location": "~57.0.9",
-    "expo-router": "~57.0.12",
-    "expo-splash-screen": "~57.0.8",
+    "expo-image": "~57.0.5",
+    "expo-image-manipulator": "~57.0.22",
+    "expo-image-picker": "~57.0.21",
+    "expo-linking": "~57.0.13",
+    "expo-location": "~57.0.23",
+    "expo-router": "~57.0.30",
+    "expo-splash-screen": "~57.0.11",
     "expo-status-bar": "~57.0.1",
     "react": "19.2.3",
     "react-dom": "19.2.3",
-    "react-native": "0.86.2",
+    "react-native": "0.86.3",
+    "react-native-safe-area-context": "~5.7.0",
     "react-native-web": "^0.21.2"
   },
   "devDependencies": {
     "@testing-library/react-native": "^13.3.3",
     "@types/jest": "^30.0.0",
     "@types/react": "~19.2.2",
-    "jest-expo": "^57.0.4",
-    "react-test-renderer": "^19.2.3",
+    "jest-expo": "~57.0.6",
+    "react-test-renderer": "19.2.3",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -39,7 +42,13 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "test": "jest",
-    "test:watch": "jest --watch"
+    "test:watch": "jest --watch",
+    "build:ios": "npx eas-cli@latest build --platform ios --profile production",
+    "build:ios:sim": "npx eas-cli@latest build --platform ios --profile simulator --local",
+    "submit:ios": "npx eas-cli@latest submit --platform ios --profile production --latest",
+    "testflight": "npx eas-cli@latest build --platform ios --profile production --auto-submit",
+    "doctor": "npx expo-doctor",
+    "otp": "node scripts/otp.mjs"
   },
   "jest": {
     "preset": "jest-expo",
@@ -50,5 +59,12 @@
       "node_modules/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|native-base|react-native-svg|@supabase/.*))"
     ]
   },
-  "private": true
+  "private": true,
+  "expo": {
+    "install": {
+      "exclude": [
+        "@types/jest"
+      ]
+    }
+  }
 }

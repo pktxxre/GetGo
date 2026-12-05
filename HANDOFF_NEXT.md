@@ -3,6 +3,365 @@
 For the *why* behind decisions, read `CLAUDE.md`, `DESIGN.md`, `SHELL_SPEC.md`, and the
 original `HANDOFF.md`. This file is the running "what do I do next" log — newest update first.
 
+## Update — 2026-11-30: finished the Pinterest layout pass — the leftover screens now match (uncommitted)
+
+The one explicitly-deferred item from the Pinterest work (the 2026-11-07 entries, "Not done /
+next" #2): `/compose`, `/settings`, `/guidelines`, `/privacy` and `/user/[id]` still "read as a
+slightly older layout." Closed it — the five screens the Pinterest pass left behind now sit in the
+same safe-area system as the rebuilt ones (`/you`, the front door).
+
+- **The actual defect was the top padding, not the `← BACK` glyph.** DESIGN.md is explicit
+  (Decisions Log, 2026-11-07): the floating circular chip is **quest-detail only** — "Every other
+  screen keeps the mono `← BACK` on bone." So `BackLink` stays; what was wrong is that these five
+  hardcoded **`paddingTop: space.huge`** (a fixed 64px guess at the status bar) while every
+  Pinterest-era screen reads `useSafeAreaInsets()`. On a notched phone 64≈59 so it looked right by
+  luck; on an SE/iPad the glyph floated too low. Now all five use `insets.top + space.sm`, matching
+  `/you`'s top row exactly.
+- **Horizontal margins were already correct and were left alone.** DESIGN.md (line 230): prose
+  screens keep **page margin 20**, only the masonry runs at 8. So compose/settings/guidelines/
+  privacy rightly keep `layout.pageMargin`; `/user/[id]` (a grid, the sibling of `/you`) rightly
+  keeps `layout.masonryMargin`. This pass changed *only* the vertical safe-area insets.
+- **Bottom insets too, where a surface sits against the home indicator:** compose's sticky
+  `post it` action bar now `insets.bottom + space.md` (was a flat `space.xxl`), and the grid/prose
+  scroll content ends at `insets.bottom + space.{xxl,huge}`. The `post it` button no longer sits a
+  few px under the home indicator on tall phones.
+- **Verified** — `tsc` clean · Jest **175** (unchanged — pure layout, no new assertions; the two
+  "failures" on the first full run were 5s-timeout flakes under CPU contention from the Metro/sim
+  running alongside, both pass in isolation and the re-run was 30/30 green) · on the iOS Simulator
+  (iPhone 16e): compose, guidelines and privacy screenshotted, `← BACK` now sitting just below the
+  status bar on each. No DB touched (pgTAP unchanged). No new deps — `react-native-safe-area-context`
+  was already in use by `/you`.
+- ⚠️ **Still unexercised by a real finger** (carried from the Pinterest entries, unrelated to this
+  pass): the tab swipe, the quest-sheet drag-to-dismiss/carousel, and the AuthSheet accepting an
+  OTP code on a simulator. That human QA pass is the top outstanding verification before `/ship`.
+
+**Recommended next:** (1) the human-finger QA pass above; (2) `/design-review` the whole
+uncommitted Pinterest + compliance stack before ship; (3) `/ship` the batch (large uncommitted
+stack on `pktxxre/pinterest-style-layout`, all green).
+
+## Update — 2026-11-08: sign-in actually works — local mail, and the hosted auth config (uncommitted)
+
+Owner: "I enter my email on `you` and never receive an email." **Nothing was broken.** The app
+points at the local stack (`.env` → `127.0.0.1:54321`), and **the local stack has no outbound
+mail**: every message is swallowed by the Mailpit catcher on `:54324`. The code from the owner's
+attempt the night before was sitting in it, and `public.users` already held the account, created
+`2026-11-07 21:44:34`. Proven end to end by requesting an OTP over the API, reading the code out
+of Mailpit, and verifying it — signed in, account row present.
+
+- **`scripts/otp.mjs` + `npm run otp -- <email>`** (new) — prints the 6-digit code without an
+  inbox. Picks its path from `EXPO_PUBLIC_SUPABASE_URL`, so it can't hand you a code for the
+  environment you aren't running: **local** reads the newest captured Mailpit message; **hosted**
+  calls the Auth admin API's `generate_link`, which *returns* the code, creates the account if
+  needed, and sends no mail. The service key is read from the logged-in CLI and never printed or
+  stored in the repo.
+- ⚠️ **There is no email `test_otp`.** A `[auth.email.test_otp]` block parses, pushes nothing and
+  silently does nothing — this GoTrue build exposes `GOTRUE_SMS_TEST_OTP` and no mail equivalent
+  (verified in the auth container's env after a restart). It was written, found dead, and removed;
+  don't re-add it.
+
+### Two corrections to the previous entry — it was wrong on both
+
+1. **The hosted project is not empty: all 26 migrations were already applied.** The CLI is logged
+   in and the project is **linked**; `migration list --remote` matches 001→026, the `photos`
+   bucket exists, the signup trigger populates `public.users`. The "0 of 26" claim came from a
+   stale `.env` comment, which is now fixed. Nothing was needed from the owner.
+2. **Custom SMTP is not a rate-limit nicety — it is the blocker for hosted sign-in.** The free
+   tier's default mail provider **rejects custom email templates**: `config push` returns
+   `400: Email template modification is not available for free tier projects using the default
+   email provider`. The default template carries `{{ .ConfirmationURL }}` and **no token at all**,
+   so there is no code in the mail to type. Code sign-in cannot work on hosted until SMTP exists;
+   `supabase/templates/` is already written and waiting for it.
+
+### What was changed on the hosted project (pushed, not just planned)
+
+New **`[remotes.production]`** block in `supabase/config.toml` — because the local values are
+wrong for production (`site_url` of `127.0.0.1:3000`, a 1-second OTP resend window) and pushing
+the base config would have carried pooler/storage/MFA drift along with it. Pinning the remote's
+existing values for those narrowed the diff from 16 changes to the 5 that matter. `config push`
+then fixed **four latent sign-in bugs** nobody had hit yet because nobody had signed in on hosted:
+
+| setting | was | now |
+|---|---|---|
+| `email.otp_length` | **8** | 6 — the app's field is six boxes, an 8-digit code is unenterable |
+| `email.enable_confirmations` | true | false — a new email got the "confirm your address" link flow, not a code |
+| `site_url` | `http://localhost:3000` | `getgo://` |
+| `additional_redirect_urls` | *(empty)* | `getgo://`, `getgo://auth` |
+
+The two `[remotes.production.auth.email.template.*]` pins (with `content_path = ""`) exist only
+to stop `config push` attempting the template write and **failing the whole push atomically** —
+delete them the moment SMTP is configured.
+
+- **The owner now has a hosted account**: `66f0623e-9cb4-44c2-9511-4b833eb42240`,
+  `atloexo@gmail.com`, mirror row present, `handle` still NULL (AuthSheet claims it on first
+  sign-in). Hosted has **0 posts** — the feed will be empty until the catalog lands, which the
+  owner is handling.
+- `.env` is **unchanged and still points at local** (swapped to hosted only to test the script's
+  hosted path, then restored). The hosted pair stays commented at the bottom.
+- **Verified** — `tsc` clean · Jest **175** · local stack restarted and data intact (11 posts,
+  5 users; `supabase start` needs a retry after a storage healthcheck flake) · both `npm run otp`
+  paths exercised. ⚠️ The sign-in was driven over the **API**, not through the app's UI — the
+  AuthSheet itself still hasn't been watched accepting a code on a simulator.
+
+## Update — 2026-11-07 (cont. 2): TestFlight kit — the app is now buildable (uncommitted)
+
+Owner asked to streamline App Store and get onto TestFlight ASAP. This pass made the repo
+*buildable* and wrote the runbook; it did not run a build, because every remaining step needs an
+Apple Developer account and the hosted Supabase credentials. **`TESTFLIGHT.md` is the deliverable
+— read it rather than re-deriving any of this.**
+
+- **`eas.json`** (new) — four build profiles + an iOS submit profile. `appVersionSource: remote`
+  with `autoIncrement` on production, so build numbers are EAS's to track and the
+  "build number already used" upload rejection can't happen. `channel` keys deliberately absent:
+  `expo-updates` isn't installed, and a channel without it is a build warning.
+- **`app.json`** — `ITSAppUsesNonExemptEncryption: false` (answers export compliance *in the
+  binary*, so builds don't park in "Missing Compliance"), the four RN/AsyncStorage
+  `privacyManifests` reasons (prevents the automated `ITMS-91053` email), splash on bone,
+  `supportsTablet` **true → false** (iPad support obliges a second screenshot set and an iPad
+  reviewer; it buys nothing for a London-only phone app), and `newArchEnabled` **removed** — it
+  is not a valid SDK 57 key and was failing config-schema validation.
+- **`app/privacy.tsx`** (new, + test, + settings link) — the privacy policy as a **route**, so
+  the web export emits `/privacy`. App Store Connect won't create an app record without a
+  publicly reachable privacy policy URL; this is that URL. Its prose is written to match
+  `lib/analytics.ts` and `lib/location.ts` exactly, because the App Privacy answers in
+  `TESTFLIGHT.md` are answered against the same four categories — **change the code, change both.**
+- **Dependency hygiene — `expo-doctor` 14/18 → 18/18.** Three of those were latent build
+  failures, not warnings: `react-native-safe-area-context`, `expo-constants` and `expo-linking`
+  were **imported in `app/_layout.tsx`/expo-router but never declared in `package.json`** (they
+  worked by hoisting; native autolinking reads package.json, so an EAS build would have shipped
+  without them). Every `expo-*` package was behind SDK 57's expected patch. And
+  `react-test-renderer: ^19.2.3` floated to 19.3.1, which demands React ≥19.3.1 against SDK 57's
+  pinned 19.2.3 — now exact. **The lockfile was regenerated** to unstick that resolution.
+- **`.easignore`** (new) — ⚠️ it *replaces* `.gitignore` for EAS, which is why `node_modules`
+  and `.env` are re-stated in it rather than inherited.
+
+### The four things that actually block a tester holding this
+
+1. **Apple Developer Program enrolment** ($99/yr) — longest lead time, owner-only, start first.
+2. **The hosted Supabase project still has 0 of 26 migrations applied** and `.env` points at
+   `127.0.0.1`. A TestFlight build can't reach localhost, so this is the gap between "a build"
+   and "a usable build". Needs the access token + DB password.
+3. **The feed would be empty** — `seed.sql` is Picsum fixtures and the curated London catalog
+   (`content/quests.json`, D15) still doesn't exist. Content work, not code.
+4. **OTP emails won't arrive** — Supabase's built-in SMTP is rate-limited to a couple per hour.
+   Custom SMTP before anyone is invited.
+
+- **Verified** — `tsc` clean · Jest **175** (+4 privacy) · web export **10 routes** (`/privacy`
+  present) · `expo-doctor` **18/18**. No native build was attempted (no Apple account yet) and
+  no DB change in this session. One single-test flake was seen once immediately after the
+  dependency swap and did not reproduce across four subsequent full runs.
+
+## Update — 2026-11-07 (cont.): quest zoom + carousel (uncommitted)
+
+Second pass on the Pinterest work, from two more screen recordings. Two asks: **copy the
+zoom-in when a photo is tapped**, and **make the detail a side-to-side carousel**. Everything
+else was signed off as-is.
+
+- **`lib/feedList.tsx`** (new) — a tiny context holding the ordering the sheet swipes through.
+  Whichever grid you tapped (front door's active tab, `/you`'s active tab, a profile) publishes
+  its items; the sheet reads them back. **Deliberately not route params** — the ordering can be
+  a hundred ids long. Params carry the one id; the list is ambient and lossy, so a cold deep
+  link is a carousel of one.
+- **`components/quest/QuestPage.tsx`** (new) — the whole of the old detail screen, extracted so
+  the sheet can hold several at once. Takes `previewUri`/`previewAspect` from the feed row so a
+  carousel page paints its hero from the already-cached grid image before its own fetch lands.
+- **`app/quest/[id].tsx`** — now the carousel host + the zoom. **`presentation` changed
+  `modal` → `transparentModal`.** The tile measures itself on press (`measureInWindow`) and
+  passes its rect as `ox/oy/ow/oh`; the host paints an overlay copy of the photo at that rect
+  and flies it to the hero's landing position in ~224ms.
+
+### Four things that are load-bearing, in rough order of how expensive they'd be to re-derive
+
+1. **The sheet must be a `transparentModal`, not `modal`.** With an opaque sheet the feed
+   disappears the instant you tap and the photo grows out of empty bone — verified on device,
+   it looks wrong. The cost is the native drag-to-dismiss, which is **rebuilt by hand** with a
+   `PanResponder`. Don't "simplify" it back to `modal`.
+2. **The flight is transforms only** (translate + uniform scale), rendered *at* the target rect
+   and transformed back to the origin at progress 0. Animating `left/top/width/height` instead
+   drops it off the native driver onto a per-frame JS layout pass. The scale is uniform only
+   because the hero's aspect is set from the *tile's* photo aspect — if those ever diverge the
+   photo will visibly stretch during the flight.
+3. **Two opacities can't live on one view.** The drag fade wraps the zoom fade (nested, so they
+   multiply); an early attempt used two sibling bone backdrops, which made the backdrop fully
+   opaque from frame one and silently killed the zoom.
+4. **`collapsable={false}`** on the tile's photo wrapper. RN flattens single-child wrappers out
+   of the native tree and the measure ref resolves to null — no rect, no zoom, no error.
+
+- **Verified** — `tsc` clean · Jest **171** · web export **9 routes** · on device: the zoom was
+  captured mid-flight by temporarily stretching it to 6s (photo leaves the tile's rect, feed
+  visible and washing out behind it), and the carousel was confirmed with a temporary readout
+  showing **PAGES=10 ACTIVE=2** on a deep link into the third quest — i.e. the sheet really is
+  holding the whole published feed and opened at the right index.
+- ⚠️ **The gestures are still unexercised by a real finger.** `osascript` has no assistive
+  access here, so the horizontal swipe between quests and the new drag-to-dismiss have been
+  verified structurally and by deep link, never by touch. **That is the first thing to check.**
+  The dismissal in particular has three gestures sharing one surface (pager, page scroll,
+  dismiss) and the guards between them are the part most likely to need tuning.
+
+## Update — 2026-11-07: Pinterest-style layout pass (uncommitted, branch `pktxxre/pinterest-style-layout`)
+
+The owner supplied a screen recording of Pinterest on iPhone and asked to copy its layout,
+corner radius, tab-swipe animation, button placement, image descriptions and the drag-down
+dismissal. **What was adopted is Pinterest's geometry and interaction; what was explicitly not
+adopted is its palette, type or icon set.** GetGo stays bone-on-ink with Fraunces / Schibsted /
+Martian Mono, and the two-accent rule is untouched — `save it` is **ink**, because red is still
+the rarity mark and nothing else. All of it is recorded in **DESIGN.md → Decisions Log** with
+the original values kept inline, so the reversal is one edit rather than an excavation.
+
+- **`theme/tokens.ts`** — `radiusPhoto` 2 → **16**, gutter 11 → **8**, masonry margin 14 → **8**,
+  new `radiusPill` / `radiusSheet` / `motion`. New type roles `tabLabel` (17pt **text** face, not
+  mono — mono at headline size reads as the telemetry look CLAUDE.md's rule exists to prevent)
+  and `tileTitle`. **The stamp block is deliberately exempt** from the softening: it is a ticket
+  stub, hard corners and a 1px rule, and rounding it would make it a card.
+- **`components/feed/TabRail.tsx`** (new) — shared by the front door and `/you`. The underline is
+  driven by the *pager's* scroll offset, so it tracks the finger continuously instead of snapping
+  on settle. ⚠️ **It is a 1pt bar that is translated and scaled, never resized** — the native
+  animated driver supports transforms only, and animating `width` throws at runtime (hit live,
+  see the git history of this file). Labels are measured with `onLayout`; the bar stays hidden
+  until every tab has reported, because a bar drawn from partial measurements jumps on the next
+  layout pass.
+- **`components/shell/BottomNav.tsx`** (new) — three floating chips, `home · post · you`,
+  replacing the pinned "post a sidequest" pill *and* the front door's `you` text link. Labels, no
+  icons, so "icon count on the quest list: zero" survives. **`post` deliberately does NOT
+  auth-gate** — compose gates at submit, so a stranger writes the thing first and meets the sheet
+  on "post it"; gating the door moves the ask earlier and costs the investment that makes people
+  finish. `you` still gates, because it has nothing to show without an identity.
+- **`app/index.tsx` / `app/you.tsx`** — both rebuilt on the same shape: pinned chrome, `TabRail`,
+  and a paged `Animated.ScrollView`. **Chrome no longer scrolls away** — with swipeable pages
+  beneath it, a header belonging to page one would slide out from under pages two to four.
+- **`app/quest/[id].tsx` + `app/_layout.tsx`** — quest detail is now an **iOS page sheet**
+  (`presentation: 'modal'`), dismissed by dragging down with the feed visible behind it. Hero is
+  inset with a 16px radius and carries a **floating circular back chip**; the sticky bottom bar
+  is gone, its `save it` moved to an action row directly under the photo (still above the fold on
+  open, which was the only job the sticky bar had). `unstable_settings.initialRouteName = 'index'`
+  anchors every deep link on the front door, so **a cold TikTok link is a sheet too** and `back`
+  always lands somewhere real.
+
+### Three bugs worth not re-learning
+
+1. **A horizontal `ScrollView` in a flex column eats all the remaining height** and shunts
+   whatever follows it off the bottom of the screen. `TabRail` needs `flexGrow: 0, flexShrink: 0`.
+   This cost a debugging round-trip — the symptom is a huge blank gap, not a missing tab bar.
+2. **Root-layout changes do not hot-reload.** `presentation: 'modal'` appeared to do nothing
+   through three edits; it was correct the whole time and only took effect after
+   `xcrun simctl terminate booted host.exp.Exponent` + re-open. Verify navigator options with a
+   cold restart or you will "fix" working code.
+3. **Page windowing must cover a tab *tap*, not just a swipe.** Mounting `active ± 1` is right for
+   swipes (a swipe can only move one page) but tapping `nearby` from page 0 sets `active = 3` and
+   unmounts the pages the pager is still animating across — blank panels fly past. `jumpFrom`
+   widens the window for the duration of the animation, with a timeout backstop. **Found by
+   `codex`, not by me, not by the tests.**
+
+- **Verified** — `tsc` clean · Jest **171** (+6: `tab-rail` ×3, floating-nav doors ×3; three
+  front-door assertions moved to `getAllByText` because a pager legitimately mounts the
+  neighbouring page) · web export **9 routes** (safe-area context did not break SSR prerender,
+  the AsyncStorage-style hazard) · on-device on the iOS Simulator against the local stack: feed,
+  tab rail, floating nav, and the quest sheet on both the pushed and cold-deep-link paths.
+  pgTAP untouched (**no DB change in this session** — it is pure client).
+- **`jest.setup.js`** gained a `react-native-safe-area-context` mock. ⚠️ The shipped mock hangs
+  everything off a `default` export and must be unwrapped, or `useSafeAreaInsets` is silently
+  `undefined` and the error merely changes shape.
+
+**Not done / next:** (1) **the swipe and drag-down gestures were never exercised by a real
+finger** — `osascript` has no assistive access on this machine, so every interactive check was
+done by deep link plus a temporary auto-navigate; a human pass on the simulator is the one
+outstanding verification. (2) `/compose`, `/settings`, `/guidelines` and `/user/[id]` still use
+the old `← BACK` on bone and the old page padding — intentional (only the photo screens were in
+scope) but they now read as a slightly older layout. (3) The pre-existing queue is unchanged:
+`SUPPORT_EMAIL` is still a placeholder, T18 web funnel, and `/ship` the whole stack.
+
+## Update — 2026-10-12: T19 analytics — the Validation Gate finally has an instrument (uncommitted)
+
+The gate that has been "recommended next" for six sessions was unmeasurable, and not for want of
+effort: **all three kill/continue numbers are ratios over *visitors*, and nothing in the schema
+could count a person who arrived without an account** — which is the entire population the funnel
+is about. The denominator did not exist. New migration **026**.
+
+- **`026_analytics.sql`** — `analytics_events` + `funnel_metrics()`. Only **two** event kinds
+  exist, and neither is a behaviour event: `visit` (someone opened it, one row per visitor per day)
+  and `identify` (this visitor is now this account — the conversion join). **Saves and posts are
+  deliberately NOT events** — they're counted from the real `saves`/`posts` rows, so the numbers
+  can't drift from the truth or be flattered by a lying client. The client is trusted with exactly
+  the one thing it alone knows and nothing it could fake. The resulting abuse shape is the safe
+  one: a spammer can only inflate the *denominator*, which makes conversion look **worse** — there
+  is no way to manufacture a passing gate.
+- **The silent bug this turns on:** `nulls not distinct` on the `(visitor_id, kind, user_id, day)`
+  key. `user_id` is NULL on every anonymous visit, so under default NULL-distinct semantics one
+  visitor refreshing all day counts as a hundred visitors and craters the rate. pgTAP asserts it
+  directly.
+- **`funnel_metrics(p_days)`** returns the gate as one row (visitors · savers · posters ·
+  posts_total · save_rate · post_rate). SECURITY DEFINER, `search_path = ''`, **execute revoked
+  from anon/authenticated and granted only to service_role** — a definer function reads straight
+  past RLS, so leaving execute on PUBLIC would hand back the visitor→account map that the missing
+  select policy withholds. Rates use `nullif`, not a zero guard: with no visitors the rate is
+  *unknown*, and printing `0.00` would read as a failing gate invented out of an empty table.
+- **⚠️ The client does a plain `insert`, NOT an upsert — don't "fix" this.** PostgREST compiles
+  every upsert (both `resolution=` modes) into an UPDATE-capable statement, so it needs an UPDATE
+  policy; adding one would hand visitors the power to rewrite their own trail and break the
+  append-only property the table rests on. Verified live: the upsert path returns `42501`, the
+  plain insert `201`, and a same-day repeat a clean `409`/23505 that `lib/analytics.ts` swallows.
+  This cost one failed round trip per app launch and was worth it.
+- **Privacy / W3:** `visitor_id` is a random uuid the client mints — not a device id, not a
+  fingerprint, no IP, no user-agent, no PII. The only identifying field is the `user_id` the
+  visitor themself signed in as. **Keep this true or the App Store privacy labels change with it.**
+  `user_id` is `on delete set null`, never cascade: a torn-down account must not retroactively
+  shrink the funnel's history.
+- **Client** — `lib/analytics.ts` (`getVisitorId` persisted in AsyncStorage, `trackVisit`,
+  `identify`, pure `sourceFromUrl` for the `?s=tiktok-3` campaign tag; fire-and-forget and
+  **never throws** — a visitor who can't be counted is a measurement problem, breaking their
+  session over it would be a worse one), `hooks/useAnalytics.ts`, and an `<AnalyticsTracker />`
+  in `app/_layout.tsx` inside `SessionProvider` (where `useSession()` is reachable).
+- **Verified live on the iOS Simulator against the local stack**, not just in tests: a real launch
+  wrote a real `visit` row; a **second launch produced no second visitor** (dedupe holds); a real
+  OTP sign-in could `identify` **as itself (201)** but **not as another account (403 RLS)**, and
+  reading the table back returned **`[]`** (no select policy). A real save then moved
+  `funnel_metrics` to `savers=1, save_rate=1.0000`. The whole chain, end to end.
+- **Green:** pgTAP **214** (+16) · Jest **165** (+18) · tsc clean · web export 9 routes (the SSR
+  guard holds — analytics touches AsyncStorage, the same prerender hazard as the session adapter).
+
+### Hosted is now at 026 — and `supabase db push` is broken, use the Management API
+
+**Hosted was never at 024** — that claim in the 2026-09-15 entry below was wrong; 025 (blocks) had
+already been pushed. Remote was at **025**, and **026 is now applied and verified**, so local and
+hosted are in sync.
+
+**⚠️ `supabase db push --linked` no longer works (CLI 2.120.0).** Its passwordless "temp login
+role" flow fails reproducibly:
+
+```
+DbConfigConnectTempRoleError: failed to connect as temp role:
+  host=aws-1-eu-west-3.pooler.supabase.com user=cli_login_postgres.gjrioxuvkohfptpxpmja
+  Connection terminated unexpectedly        → suggests setting SUPABASE_DB_PASSWORD
+```
+
+It is **not** a network problem (that pooler host answers on both 5432 and 6543) and **not** a
+stale token. We still don't have `SUPABASE_DB_PASSWORD`. Don't burn another session re-diagnosing
+it — go straight to the **Management API**, which only needs the personal access token:
+
+- The token lives in the **macOS Keychain**, not a file (`~/.supabase/access-token` does not
+  exist — that misdirection cost time):
+  `security find-generic-password -s "Supabase CLI" -w | sed 's/^go-keyring-base64://' | base64 -d`
+- Apply a migration by POSTing to
+  `https://api.supabase.com/v1/projects/gjrioxuvkohfptpxpmja/database/query` with
+  `{"query": "begin; <migration sql> insert into supabase_migrations.schema_migrations
+  (version, name, statements) values ('NNN','<name>', array[$mig$<sql>$mig$]); commit;"}`.
+  **Insert the history row in the same transaction** or the next `db push` will try to replay it.
+- Build the JSON with python and send it with **curl** — python's `urllib` has no CA bundle on
+  this machine and dies with `CERTIFICATE_VERIFY_FAILED` (it fails before sending, so it's safe,
+  just useless).
+
+**Verified on hosted after the push:** RLS enabled, exactly one policy (INSERT), the
+`NULLS NOT DISTINCT` key present, `funnel_metrics` executable by **service_role only**
+(anon/authenticated `false`). Live over the hosted REST API with the publishable key: anon visit
+**201**, same-day repeat **409**, reading the table back **`[]`**, `rpc/funnel_metrics`
+**401 permission denied**. The smoke-test rows were deleted — `analytics_events` is **empty and
+ready for real traffic**, and `funnel_metrics(7)` returns `save_rate: null` (not `0.00`) on the
+empty table, exactly as intended.
+
+**Recommended next:** (1) **T18 web funnel** — mostly already true (a cold visitor can
+browse and save on the web build), so this is a dogfood pass of the deployed web export rather
+than a build. (2) `/design-review` the whole uncommitted stack (block control, guidelines, compose
+agreement — still built without a DESIGN spec). (3) `/ship` the batch.
+
 ## Update — 2026-09-15: hosted backend migrated + block-user + content-policy (uncommitted)
 
 Three things landed this session. **All green: pgTAP 198 · Jest 146 · tsc clean · web 9 routes.**

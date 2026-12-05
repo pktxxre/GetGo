@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, layout, space, type } from '../theme/tokens';
 import { useSession } from '../lib/auth';
 import { fetchMyHandle } from '../lib/profile';
@@ -23,6 +24,7 @@ import { BackLink } from '../components/shell/BackLink';
 export default function SettingsScreen() {
   const { session, signOut } = useSession();
   const email = session?.user?.email ?? null;
+  const insets = useSafeAreaInsets();
 
   const [handle, setHandle] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -65,7 +67,13 @@ export default function SettingsScreen() {
   };
 
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.page}
+      contentContainerStyle={[
+        styles.content,
+        { paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.huge },
+      ]}
+    >
       <BackLink />
       <Text style={styles.title}>settings</Text>
 
@@ -86,6 +94,11 @@ export default function SettingsScreen() {
       {/* App Store Guideline 1.2: the content policy and a published contact must be reachable. */}
       <Pressable onPress={() => router.push('/guidelines')} hitSlop={8} accessibilityRole="button">
         <Text style={styles.action}>community guidelines</Text>
+      </Pressable>
+      {/* The privacy policy is also the URL App Store Connect requires (see TESTFLIGHT.md) —
+          it ships as a route so the web export publishes it at /privacy. */}
+      <Pressable onPress={() => router.push('/privacy')} hitSlop={8} accessibilityRole="button">
+        <Text style={styles.action}>privacy</Text>
       </Pressable>
       <Pressable onPress={() => contactSupport()} hitSlop={8} accessibilityRole="button">
         <Text style={styles.action}>contact us</Text>
@@ -128,9 +141,7 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   content: {
-    paddingTop: space.huge,
     paddingHorizontal: layout.pageMargin,
-    paddingBottom: space.huge,
     gap: space.xl,
   },
   title: { ...type.detailTitle, color: color.ink, marginTop: space.md },

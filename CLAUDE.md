@@ -96,6 +96,15 @@ a decision recorded above:
 
 - Local Supabase + apply migrations: `supabase start` then `supabase db reset` (reset is
   destructive — it wipes local data and replays migrations from scratch).
+- **Sign-in codes: `npm run otp -- <email>`.** The local stack sends no mail at all — every
+  email is captured by Mailpit on <http://127.0.0.1:54324> and never reaches an inbox, so "no
+  email arrived" locally is expected and the account was still created. On the hosted project
+  the free tier's default mail provider can't take the code template, so the script mints the
+  code from the Auth admin API instead. It picks its path from `EXPO_PUBLIC_SUPABASE_URL`.
+- **Shipping to TestFlight / the App Store: read `TESTFLIGHT.md`.** It holds the build profiles,
+  the pre-answered App Privacy questionnaire, the review notes, and the owner-only blockers.
+  EAS builds never see `.env` (it's gitignored and `.easignore` excludes it) — the two
+  `EXPO_PUBLIC_` values live as EAS environment variables instead.
 - Env vars the app needs (put in `.env`, never commit): `EXPO_PUBLIC_SUPABASE_URL`,
   `EXPO_PUBLIC_SUPABASE_ANON_KEY`. The `EXPO_PUBLIC_` prefix is required or Expo won't expose
   them to the client bundle.

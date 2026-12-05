@@ -62,7 +62,10 @@ const styles = StyleSheet.create({
   },
   column: {
     flex: 1,
-    gap: space.xl, // vertical rhythm between tiles; spacious around photographs
+    // Vertical rhythm matches the horizontal gutter, so the grid reads as one even mesh —
+    // the Pinterest reference uses a single spacing value in both axes. (Was space.xl, which
+    // paired with the old 11pt gutter; at an 8pt gutter it looked like dropped rows.)
+    gap: layout.gutter + space.xs,
     // The two accents never sit adjacent; the column is just bone ground between tiles.
     backgroundColor: color.ground,
   },

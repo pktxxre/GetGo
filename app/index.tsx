@@ -1,54 +1,80 @@
-import { useCallback, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View, Pressable, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Animated,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, layout, space, type } from '../theme/tokens';
 import { useFeed } from '../hooks/useFeed';
 import { useNearby } from '../hooks/useNearby';
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
 import { Masonry, columnCountForWidth } from '../components/feed/Masonry';
+import { TabRail } from '../components/feed/TabRail';
 import { TilePlaceholder } from '../components/shell/Placeholder';
 import { StateScreen } from '../components/shell/StateScreen';
+import { BottomNav } from '../components/shell/BottomNav';
 import { AuthSheet } from '../components/auth/AuthSheet';
 import { SHELL_COPY } from '../components/shell/copy';
 import { useSession } from '../lib/auth';
+import { useFeedList } from '../lib/feedList';
 
 // The front door's text tabs (DESIGN.md → Layout → Quest list). Reads like a book index,
-// not a toolbar. Only "what's new" (newest-first) is wired; the others are labels for now —
-// popular/rarest need phase-2 median-relative reception XP, and `rarest` is still flagged
-// "confirm before building" in DESIGN.md → Open.
+// not a toolbar. Only "what's new" (newest-first) and "nearby" are wired; popular/rarest are
+// labels for now — they need phase-2 median-relative reception XP.
 const TABS = ['what’s new', 'popular', 'rarest', 'nearby'] as const;
-type Tab = (typeof TABS)[number];
+const NEARBY_INDEX = TABS.indexOf('nearby');
 
 // Placeholder tiles vary in height so the loading grid reads like the masonry it precedes,
 // not a row of identical boxes. Static — a placeholder that moves is a shimmer (banned).
 const LOADING_ASPECTS = [0.72, 0.9, 0.8, 0.66, 0.84, 0.76];
 
 export default function QuestList() {
-  const [active, setActive] = useState<Tab>(TABS[0]);
+  const [active, setActive] = useState(0);
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const columns = columnCountForWidth(width);
 
   const { session } = useSession();
   const [showAuth, setShowAuth] = useState(false);
-  // The self-nav door. Signed-in → your quests; a stranger captures identity first, then lands
-  // there — the same auth-at-the-moment-of-intent shape as `save it`.
-  const onYouPress = () => {
-    if (session?.user?.id) router.push('/you');
-    else setShowAuth(true);
-  };
+
+  const pager = useRef<ScrollView>(null);
+  const scrollX = useRef(new Animated.Value(0)).current;
 
   const feed = useFeed();
   // "nearby" is layered alongside the time feed so the default path keeps its focus-refresh.
-  // It only fetches (and only prompts for location) once the nearby tab is actually selected.
-  const isNearby = active === 'nearby';
+  // It only fetches (and only prompts for location) once the nearby page is actually reached.
+  const isNearby = active === NEARBY_INDEX;
   const nearby = useNearby(isNearby);
 
-  const items = isNearby ? nearby.items : feed.items;
-  const status = isNearby ? nearby.status : feed.status;
-  const reload = isNearby ? nearby.reload : feed.reload;
   const refresh = feed.refresh;
-  // 'idle' is nearby's pre-fetch tick; treat it as loading so there's no empty flash.
-  const showLoading = useDelayedLoading(status === 'loading' || (isNearby && status === 'idle'));
+
+  // Publish whatever this tab is showing, so the quest sheet can be swiped through in the same
+  // order. Keyed on the *active* tab: swiping the sheet sideways should walk the list you were
+  // actually looking at, not whichever grid happens to be mounted beside it.
+  const { publish } = useFeedList();
+  const visibleItems = isNearby ? nearby.items : feed.items;
+  useEffect(() => {
+    publish(visibleItems);
+  }, [visibleItems, publish]);
+
+  // Keep the pager aligned to the selected tab when the viewport width changes (rotation, iPad
+  // split view). Page offsets are absolute pixels, so without this a rotation leaves the pager
+  // parked between two pages — and `onMomentumScrollEnd` never fires to correct it.
+  useEffect(() => {
+    pager.current?.scrollTo({ x: active * width, animated: false });
+    scrollX.setValue(active * width);
+    // `active` is deliberately not a dependency: this corrects for width changes only, and
+    // selecting a tab already scrolls the pager itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [width]);
+
 
   // Quietly re-fetch when the feed regains focus (e.g. back from posting), so a new post
   // shows without a placeholder flash. Skip the first focus — the initial load already ran.
@@ -63,57 +89,188 @@ export default function QuestList() {
     }, [refresh]),
   );
 
+
+  // While a tab *tap* animates the pager across intermediate pages, those pages must stay
+  // mounted or the user watches blank panels fly past. `jumpFrom` widens the mount window to
+  // cover the whole travel for the duration of the animation, and is cleared when the scroll
+  // settles. The timeout is a backstop: a programmatic scroll that is interrupted mid-flight
+  // may never fire `onMomentumScrollEnd`, and a stuck `jumpFrom` would silently pin extra
+  // pages in memory.
+  const [jumpFrom, setJumpFrom] = useState<number | null>(null);
+  const jumpTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (jumpTimer.current) clearTimeout(jumpTimer.current); }, []);
+
+  const endJump = () => {
+    if (jumpTimer.current) clearTimeout(jumpTimer.current);
+    jumpTimer.current = null;
+    setJumpFrom(null);
+  };
+
+  /** Should page `i` be mounted right now? Current page ± 1, plus anything being flown over. */
+  const shouldMount = (i: number) => {
+    const lo = Math.min(active, jumpFrom ?? active) - 1;
+    const hi = Math.max(active, jumpFrom ?? active) + 1;
+    return i >= lo && i <= hi;
+  };
+
+  const goToPage = (index: number) => {
+    if (index === active) return;
+    setJumpFrom(active);
+    if (jumpTimer.current) clearTimeout(jumpTimer.current);
+    jumpTimer.current = setTimeout(endJump, 600);
+    setActive(index);
+    pager.current?.scrollTo({ x: index * width, animated: true });
+  };
+
+  // The pager is the source of truth for which tab is selected — a swipe and a tap both end
+  // here, so the rail can never disagree with the page on screen.
+  const onPageSettled = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const index = Math.round(e.nativeEvent.contentOffset.x / width);
+    if (index !== active) setActive(index);
+    endJump();
+  };
+
+  const onNav = (key: 'home' | 'post' | 'you') => {
+    if (key === 'home') {
+      goToPage(0);
+      return;
+    }
+    // `post` opens compose for anyone. Compose gates at the moment of intent — the intent is
+    // "post it", not "open the composer" — so a stranger gets to write the thing first and
+    // meets the auth sheet on submit. Gating the door instead would move the ask earlier and
+    // cost the investment that makes people finish.
+    if (key === 'post') {
+      router.push('/compose');
+      return;
+    }
+    // `you` has nothing to show without an identity, so it captures one first.
+    if (session?.user?.id) router.push('/you');
+    else setShowAuth(true);
+  };
+
   // A failed *time feed* load takes the whole surface — retry is the one move that can work
   // (SHELL_SPEC state matrix: Quest list · Error → StateScreen kind="failed"). A nearby failure
   // is handled inline instead, so the tabs stay reachable and the user can switch back.
-  if (!isNearby && status === 'error') {
-    return <StateScreen kind="failed" onPrimary={reload} />;
+  if (feed.status === 'error' && !isNearby) {
+    return <StateScreen kind="failed" onPrimary={feed.reload} />;
   }
 
-  const countLabel = status === 'ready' ? `LONDON · ${items.length} SIDEQUESTS` : 'LONDON';
+  const countLabel = feed.status === 'ready' ? `LONDON · ${feed.items.length} SIDEQUESTS` : 'LONDON';
 
   return (
-    <View style={styles.root}>
-    <ScrollView
-      style={styles.page}
-      contentContainerStyle={styles.pageContent}
-      showsVerticalScrollIndicator={false}
-    >
-      {/* One line of chrome. Scrolls away and does not come back. The wordmark (identity) and
-          the "you" door share the top line; the city line sits under it. */}
+    <View style={[styles.root, { paddingTop: insets.top }]}>
+      {/* Chrome is now fixed rather than scrolling away: with four swipeable pages under it,
+          a header that belongs to page one would slide out from under pages two to four.
+          Pinterest pins its header for the same reason. */}
       <View style={styles.chrome}>
         <Text style={styles.wordmark}>getgo</Text>
-        <Pressable onPress={onYouPress} hitSlop={8} accessibilityRole="button" accessibilityLabel="you">
-          <Text style={styles.youLink}>you</Text>
-        </Pressable>
+        <Text style={styles.cityLine}>{countLabel}</Text>
       </View>
-      <Text style={styles.cityLine}>{countLabel}</Text>
 
-      {/* Text tabs, not pills. Active gets a 2px green underline. */}
-      <View style={styles.tabs}>
-        {TABS.map((tab) => {
-          const isActive = tab === active;
-          return (
-            <Pressable key={tab} onPress={() => setActive(tab)} hitSlop={8}>
-              <View style={styles.tabWrap}>
-                <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>{tab}</Text>
-                <View style={[styles.tabUnderline, isActive && styles.tabUnderlineActive]} />
-              </View>
-            </Pressable>
-          );
+      <TabRail
+        tabs={TABS}
+        activeIndex={active}
+        onSelect={goToPage}
+        scrollX={scrollX}
+        pageWidth={width}
+      />
+
+      <Animated.ScrollView
+        ref={pager as never}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        // Native-driven so the tab underline tracks the finger at 60fps instead of trailing it.
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], {
+          useNativeDriver: true,
         })}
-      </View>
+        scrollEventThrottle={16}
+        onMomentumScrollEnd={onPageSettled}
+        style={styles.pager}
+      >
+        {TABS.map((tab, i) => (
+          <View key={tab} style={{ width }}>
+            {/* Mount the current page, its immediate neighbours, and anything a tab tap is
+                currently animating across. All four pages at once means four masonries and four
+                sets of photographs for what is, on three of them, the same feed. */}
+            {!shouldMount(i) ? null : (
+            <FeedPage
+              columns={columns}
+              bottomInset={insets.bottom}
+              items={i === NEARBY_INDEX ? nearby.items : feed.items}
+              status={i === NEARBY_INDEX ? nearby.status : feed.status}
+              reload={i === NEARBY_INDEX ? nearby.reload : feed.reload}
+              isNearby={i === NEARBY_INDEX}
+            />
+            )}
+          </View>
+        ))}
+      </Animated.ScrollView>
 
-      {status === 'ready' && items.length > 0 ? (
-        <Masonry items={items} columns={columns} />
+      <BottomNav active="home" onPress={onNav} />
+
+      {/* A stranger tapping `post` or `you` captures identity here, then lands where they meant
+          to go — the same auth-at-the-moment-of-intent shape as `save it`. */}
+      {showAuth ? (
+        <AuthSheet
+          onClose={() => setShowAuth(false)}
+          onAuthed={() => {
+            setShowAuth(false);
+            router.push('/you');
+          }}
+        />
       ) : null}
+    </View>
+  );
+}
+
+/** One swipeable page: its own vertical scroll, its own loading/empty/error treatment. */
+function FeedPage({
+  items,
+  status,
+  reload,
+  columns,
+  isNearby,
+  bottomInset,
+}: {
+  items: ReturnType<typeof useFeed>['items'];
+  status: string;
+  reload: () => void;
+  columns: number;
+  isNearby: boolean;
+  bottomInset: number;
+}) {
+  // 'idle' is nearby's pre-fetch tick; treat it as loading so there's no empty flash.
+  const showLoading = useDelayedLoading(status === 'loading' || (isNearby && status === 'idle'));
+  const loadingColumns = useMemo(
+    () =>
+      Array.from({ length: columns }, (_, c) => LOADING_ASPECTS.filter((_, i) => i % columns === c)),
+    [columns],
+  );
+
+  return (
+    <ScrollView
+      style={styles.page}
+      contentContainerStyle={[
+        styles.pageContent,
+        // Clear the floating nav (46pt tall, sitting above the home indicator) so the last
+        // tile is never trapped underneath it.
+        { paddingBottom: bottomInset + 46 + space.xxl },
+      ]}
+      showsVerticalScrollIndicator={false}
+    >
+      {status === 'ready' && items.length > 0 ? <Masonry items={items} columns={columns} /> : null}
 
       {/* Empty — its own copy, never `developing…` (S6). Loading and empty need opposite
           reactions, so they must never say the same thing (DESIGN.md → Shell States). */}
       {status === 'ready' && items.length === 0 ? (
         <View style={styles.empty} accessibilityLiveRegion="polite">
-          <Text style={styles.emptyLine}>{(isNearby ? SHELL_COPY.emptyNearby : SHELL_COPY.emptyFeed).toUpperCase()}</Text>
-          <Text style={styles.emptyHint}>{isNearby ? SHELL_COPY.emptyNearbyBody : SHELL_COPY.emptyFeedBody}</Text>
+          <Text style={styles.emptyLine}>
+            {(isNearby ? SHELL_COPY.emptyNearby : SHELL_COPY.emptyFeed).toUpperCase()}
+          </Text>
+          <Text style={styles.emptyHint}>
+            {isNearby ? SHELL_COPY.emptyNearbyBody : SHELL_COPY.emptyFeedBody}
+          </Text>
         </View>
       ) : null}
 
@@ -124,10 +281,12 @@ export default function QuestList() {
           <Text style={styles.emptyLine}>
             {(status === 'needsLocation' ? SHELL_COPY.nearbyDenied : SHELL_COPY.nearbyError).toUpperCase()}
           </Text>
-          {status === 'needsLocation' ? <Text style={styles.emptyHint}>{SHELL_COPY.nearbyDeniedBody}</Text> : null}
-          <Pressable onPress={reload} hitSlop={8} accessibilityRole="button">
-            <Text style={styles.retry}>{SHELL_COPY.retry}</Text>
-          </Pressable>
+          {status === 'needsLocation' ? (
+            <Text style={styles.emptyHint}>{SHELL_COPY.nearbyDeniedBody}</Text>
+          ) : null}
+          <Text style={styles.retry} onPress={reload} accessibilityRole="button">
+            {SHELL_COPY.retry}
+          </Text>
         </View>
       ) : null}
 
@@ -135,9 +294,9 @@ export default function QuestList() {
       {showLoading ? (
         <View accessibilityLiveRegion="polite">
           <View style={styles.loadingRow}>
-            {Array.from({ length: columns }).map((_, c) => (
+            {loadingColumns.map((aspects, c) => (
               <View key={c} style={styles.loadingColumn}>
-                {LOADING_ASPECTS.filter((_, i) => i % columns === c).map((aspect, i) => (
+                {aspects.map((aspect, i) => (
                   <TilePlaceholder key={i} aspectRatio={aspect} />
                 ))}
               </View>
@@ -147,23 +306,6 @@ export default function QuestList() {
         </View>
       ) : null}
     </ScrollView>
-
-      {/* The one create affordance — a pinned ink button (4px radius, not a pill), always reachable
-          while the chrome above scrolls away. Ink, not a red/green FAB (DESIGN.md → colour rules). */}
-      <Pressable
-        style={styles.compose}
-        onPress={() => router.push('/compose')}
-        accessibilityRole="button"
-        accessibilityLabel="post a sidequest"
-      >
-        <Text style={styles.composeLabel}>post a sidequest</Text>
-      </Pressable>
-
-      {/* A stranger tapping "you" captures identity here, then lands on their (empty) log. */}
-      {showAuth ? (
-        <AuthSheet onClose={() => setShowAuth(false)} onAuthed={() => { setShowAuth(false); router.push('/you'); }} />
-      ) : null}
-    </View>
   );
 }
 
@@ -172,60 +314,32 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: color.ground,
   },
-  page: {
-    flex: 1,
-    backgroundColor: color.ground,
-  },
-  pageContent: {
-    paddingTop: space.huge,
-    paddingHorizontal: layout.masonryMargin,
-    // Clear the pinned "post a sidequest" pill (bottom xxl + 48pt tall): the last tile must
-    // not sit under it. xxl + xxl + xxl ≈ pill bottom offset + pill height + a gap.
-    paddingBottom: space.xxl * 3,
-  },
   chrome: {
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
-    marginBottom: space.sm,
+    paddingHorizontal: layout.masonryMargin,
+    paddingTop: space.sm,
+    marginBottom: space.lg,
   },
   wordmark: {
     ...type.wordmark,
     color: color.brand, // green — identity only
   },
-  youLink: {
-    ...type.secondary, // matches the tab family — a nav affordance, not a stamped fact
-    color: color.ink,
-  },
   cityLine: {
-    ...type.dataLine,
+    ...type.microLabel,
     color: color.inkMuted,
     fontVariant: ['tabular-nums'],
-    marginBottom: space.xl,
   },
-  tabs: {
-    flexDirection: 'row',
-    gap: space.lg,
-    marginBottom: space.xxl,
+  pager: {
+    flex: 1,
   },
-  tabWrap: {
-    alignItems: 'center',
+  page: {
+    flex: 1,
   },
-  tabLabel: {
-    ...type.secondary,
-    color: color.inkMuted,
-    paddingBottom: space.xs,
-  },
-  tabLabelActive: {
-    color: color.ink,
-  },
-  tabUnderline: {
-    height: 2,
-    alignSelf: 'stretch',
-    backgroundColor: 'transparent',
-  },
-  tabUnderlineActive: {
-    backgroundColor: color.brand, // 2px green underline
+  pageContent: {
+    paddingHorizontal: layout.masonryMargin,
+    paddingTop: space.md,
   },
   loadingRow: {
     flexDirection: 'row',
@@ -233,7 +347,7 @@ const styles = StyleSheet.create({
   },
   loadingColumn: {
     flex: 1,
-    gap: space.xl,
+    gap: space.lg,
   },
   loadingLine: {
     ...type.microLabel,
@@ -260,23 +374,5 @@ const styles = StyleSheet.create({
     color: color.ink,
     textDecorationLine: 'underline',
     marginTop: space.sm,
-  },
-  compose: {
-    position: 'absolute',
-    bottom: space.xxl,
-    alignSelf: 'center',
-    height: 48,
-    paddingHorizontal: space.xl,
-    // 4px, not a pill (DESIGN → Grid & radius: "buttons 4px. Nothing is a pill"). The ink fill on
-    // the bone feed carries its own separation; DESIGN deletes drop shadows product-wide ("a lifted
-    // card is lit paper, not a floating pane"), so no shadow — contrast does the lift.
-    borderRadius: layout.radiusButton,
-    backgroundColor: color.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  composeLabel: {
-    ...type.buttonLabel,
-    color: color.ground,
   },
 });

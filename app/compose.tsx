@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { color, layout, space, type } from '../theme/tokens';
 import { useSession } from '../lib/auth';
@@ -29,6 +30,7 @@ import { AuthSheet } from '../components/auth/AuthSheet';
  */
 export default function Compose() {
   const { session } = useSession();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ templateId?: string; questTitle?: string }>();
   const redoTemplateId = params.templateId ?? null;
   const isRedo = redoTemplateId != null;
@@ -128,7 +130,7 @@ export default function Compose() {
   return (
     <View style={styles.container}>
       <ScrollView style={styles.page} contentContainerStyle={styles.scrollContent}>
-        <View style={styles.body}>
+        <View style={[styles.body, { paddingTop: insets.top + space.sm }]}>
           <BackLink />
           <Text style={styles.title}>{isRedo ? 'you did this too' : 'post a sidequest'}</Text>
           {isRedo && params.questTitle ? <Text style={styles.redoName}>{params.questTitle}</Text> : null}
@@ -247,7 +249,7 @@ export default function Compose() {
         </View>
       </ScrollView>
 
-      <View style={styles.actionBar}>
+      <View style={[styles.actionBar, { paddingBottom: insets.bottom + space.md }]}>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Pressable
           style={[styles.postButton, (!photo || posting) && styles.postButtonDisabled]}
@@ -309,7 +311,6 @@ const styles = StyleSheet.create({
   scrollContent: { paddingBottom: 120 }, // clear the sticky "post it" bar with room to spare
   body: {
     paddingHorizontal: layout.pageMargin,
-    paddingTop: space.huge,
     gap: space.lg,
   },
   title: { ...type.detailTitle, color: color.ink },
@@ -393,7 +394,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     paddingHorizontal: layout.pageMargin,
     paddingTop: space.md,
-    paddingBottom: space.xxl,
     backgroundColor: color.ground,
     borderTopWidth: 1,
     borderTopColor: color.rule,

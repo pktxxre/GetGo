@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Pressable, View, ScrollView, StyleSheet, Text, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, layout, space, type } from '../../theme/tokens';
 import { useSession } from '../../lib/auth';
 import { blockUser, unblockUser, fetchIsBlocked } from '../../lib/blocks';
 import { useUserPosts } from '../../hooks/useUserPosts';
+import { useFeedList } from '../../lib/feedList';
 import { useDelayedLoading } from '../../hooks/useDelayedLoading';
 import { Masonry, columnCountForWidth } from '../../components/feed/Masonry';
 import { TilePlaceholder } from '../../components/shell/Placeholder';
@@ -24,10 +26,17 @@ const LOADING_ASPECTS = [0.72, 0.9, 0.8, 0.66, 0.84, 0.76];
 export default function UserQuests() {
   const params = useLocalSearchParams<{ id: string; handle?: string }>();
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const columns = columnCountForWidth(width);
 
   const { session } = useSession();
   const { items, status, reload } = useUserPosts(params.id);
+
+  // Publish this author's grid so the quest sheet carousels through their quests.
+  const { publish } = useFeedList();
+  useEffect(() => {
+    publish(items);
+  }, [items, publish]);
   const showLoading = useDelayedLoading(status === 'loading');
 
   // Block state (Guideline 1.2). Blocking is offered only to a signed-in visitor looking at
@@ -92,7 +101,10 @@ export default function UserQuests() {
   return (
     <ScrollView
       style={styles.page}
-      contentContainerStyle={styles.pageContent}
+      contentContainerStyle={[
+        styles.pageContent,
+        { paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.xxl },
+      ]}
       showsVerticalScrollIndicator={false}
     >
       <BackLink />
@@ -163,9 +175,7 @@ export default function UserQuests() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   pageContent: {
-    paddingTop: space.huge,
     paddingHorizontal: layout.masonryMargin,
-    paddingBottom: space.xxl,
   },
   title: { ...type.detailTitle, color: color.ink, marginTop: space.md, marginBottom: space.lg },
   blockRow: { marginBottom: space.xxl, gap: space.sm },
@@ -178,7 +188,7 @@ const styles = StyleSheet.create({
   blockCancel: { ...type.secondary, color: color.inkMuted },
   blockErrorText: { ...type.secondary, color: color.error },
   loadingRow: { flexDirection: 'row', gap: layout.gutter },
-  loadingColumn: { flex: 1, gap: space.xl },
+  loadingColumn: { flex: 1, gap: layout.gutter + space.xs }, // match Masonry's column rhythm
   loadingLine: { ...type.microLabel, color: color.inkMuted, marginTop: space.xl },
   empty: { paddingTop: space.huge, alignItems: 'center', gap: space.md },
   emptyLine: { ...type.microLabel, color: color.inkMuted },

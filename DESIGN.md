@@ -145,9 +145,10 @@ only quality control available on user-generated imagery. Do not expose it as an
 
 Three things, top to bottom:
 
-1. **Chrome, scrolls away and does not come back.** Line one: `getgo` wordmark in green at
-   left; `you` — the account/profile door — as a text link at right (logo-left, account-right,
-   the web convention). Line two: `LONDON · 341 SIDEQUESTS` in a mono micro-label, left.
+1. **Chrome, one line, pinned.** `getgo` wordmark in green at left; `LONDON · 341 SIDEQUESTS`
+   in a mono micro-label at right. **It no longer scrolls away** — with four swipeable pages
+   beneath it, a header belonging to page one would slide out from under pages two to four.
+   `you` moved out of the chrome and into the floating bottom nav (see the Decisions Log).
    `you` is a text link, **not an icon** (the quest list stays icon-free) and is auth-gated at
    intent — a stranger tapping it meets the auth sheet first, then lands on their log. The
    count moved to its own line below when `you` claimed the top-right; see the Decisions Log.
@@ -187,10 +188,28 @@ read `1,204TH`, and the eye finds it. One quest per screen destroys that compari
 
 ### Grid & radius
 
+> **Revised 2026-11-07** (owner-approved, against a Pinterest screen recording). The original
+> values are kept below each line so the reversal is one edit, not an excavation.
+
 - Columns: 2 at all mobile widths. 3 at ≥720px, 4 at ≥1024px.
 - Max content width: 1180px.
-- Radius: **photos 0-2px**, stamp block 2px, buttons 4px. **Nothing is a pill.** Corner
-  radius on a photograph turns a print into a sticker.
+- Page margin in the grid **8** (was 14); gutter **8** (was 11), applied in *both* axes so the
+  grid reads as one even mesh.
+- Radius: **photos 16px** (was 0-2px), **stamp block 2px**, **in-body buttons 4px**,
+  **floating chrome fully rounded** (bottom nav, the save/redo pair on quest detail, the
+  circular back chip).
+- **"Nothing is a pill" now applies to in-body controls only.** A pill that hovers *over*
+  photographs reads as chrome and stays out of the way; a 4px rectangle in that position reads
+  as a piece of the page that has come loose. Anything sitting *in* the page — the rating pair,
+  the state-screen action — is still 4px.
+- **The stamp block is explicitly exempt from the softening.** It is a ticket stub: hard
+  corners, 1px rule, hairline-split 2×2. Rounding it would make it a card, and the whole point
+  of the block is that it is not one.
+
+The original rationale for hard corners — "corner radius on a photograph turns a print into a
+sticker" — is a real cost, and it was paid knowingly: the owner asked for the Pinterest grid
+specifically. What protects the *found evidence* direction is no longer the corner; it is the
+image grade, the bone ground, the Fraunces/mono pairing, and the red rarity ordinal.
 
 ### Deleted on purpose
 
@@ -220,8 +239,38 @@ nothing shimmers. Springs are banned everywhere except one place.
 - **List → detail:** the tapped photograph is a shared element and expands to the detail
   header, 320ms `cubic-bezier(0.2, 0, 0, 1)`. Body text follows 60ms later, 8px rise,
   180ms. The photo never crossfades — it is the same object, moved.
-- **Tabs / filters:** the underline slides 200ms. The grid itself **hard-cuts**. Crossfades
-  read as lag; hard cuts read as instant.
+- **Tabs / filters:** the tab row is a **swipeable pager** — the pages move with the finger and
+  the underline is driven by the pager's scroll offset, so the mark tracks the drag continuously
+  instead of snapping when the gesture ends. Tapping a label animates to that page over 200ms.
+  The underline is a 1pt bar that is *translated and scaled*, never resized: the native animated
+  driver supports transforms only. Only the current page and its immediate neighbours are
+  mounted.
+- **List → detail — the zoom.** The tapped photograph **flies out of the grid**: the tile hands
+  over its on-screen rect, the sheet paints an overlay copy of the photo at that rect and
+  transforms it onto the hero's final position in **~224ms** on the `cubic-bezier(0.2, 0, 0, 1)`
+  curve, while a bone backdrop fades up underneath and the body copy follows in over the last
+  65%. The photo never crossfades — it is the same object, moved, which is what DESIGN asked for
+  all along; this is that transition, finally built.
+  - The screen is a **`transparentModal`**, not an opaque sheet: the feed has to stay visible
+    through the first half of the flight or the photo appears to grow out of nothing.
+  - The overlay runs on **transforms only** (translate + uniform scale) so it is native-driven.
+    Animating `left/top/width/height` would put a layout pass on the JS thread every frame.
+  - The in-flow hero is held at `opacity: 0` — never `display: none` — for the duration, so the
+    handover is a swap between two identically-placed images and nothing below it reflows.
+  - **No origin rect (a deep link, or a tile that failed to measure) degrades to a plain fade.**
+    The zoom is never load-bearing for showing the quest.
+- **Detail → dismissal.** Drag the sheet down: it translates, scales to 0.86 and fades, and its
+  corners round as it shrinks, so the feed comes back underneath. Past 140pt — or on a fast
+  flick — it closes. Because `transparentModal` gives up the native sheet gesture, this is a
+  `PanResponder`, and it only claims the gesture when the page is **already scrolled to its
+  top** and the finger is moving clearly downward; otherwise the page scrolls or the carousel
+  swipes.
+- **Detail is a carousel.** Swiping sideways moves to the next quest **in the ordering you
+  opened from** — the grid publishes its items, the sheet reads them. A cold deep link has no
+  ordering and is a carousel of one, which is correct rather than degraded. Only the current
+  page and its neighbours are mounted: each page runs its own quest fetch.
+- Every route into a quest is anchored on the front door (`unstable_settings.initialRouteName`),
+  so a cold deep link is a sheet too, and `back` always lands somewhere real.
 - **Loading:** no spinners, no skeleton shimmer. A bone rectangle at the photo's aspect
   ratio with one line of muted mono: `developing…`.
 - **Save — the entire delight budget, 140ms.** The button does not animate. A vermilion
@@ -375,6 +424,12 @@ cannot fix.
 
 | Date | Decision | Rationale |
 |---|---|---|
+| 2026-11-07 | Quest detail opens with a **shared-element zoom** from the tapped tile, and is a **horizontal carousel** of the list it was opened from | Both specified by the owner from a second Pinterest recording. The zoom is the transition `Motion → List → detail` has described since the first version of this file ("the tapped photograph is a shared element… the photo never crossfades — it is the same object, moved"); it was simply never built. The carousel is new: it makes the sheet a way to *browse* rather than a dead end you must back out of, which suits a list whose whole job is comparison |
+| 2026-11-07 | The sheet became a `transparentModal` and rebuilt drag-to-dismiss by hand | An opaque sheet hides the feed, so the photograph appears to grow out of nothing instead of lifting off the grid — which is the entire read of the reference. The cost is the native dismiss gesture, so it is reimplemented with a `PanResponder` that only engages from the top of the page |
+| 2026-11-07 | Adopted Pinterest's **geometry and interaction**; kept GetGo's palette and type | Owner request, with a screen recording as the reference. What was taken: 16px photo corners, an 8pt gutter in both axes, a swipeable tab pager with a finger-tracking underline, a floating three-chip nav, quest detail as a drag-down page sheet with a circular back chip on the photo, and the save/redo pair as pills directly under the hero. What was explicitly **not** taken: the dark ground, the type, the icon set, and red-as-a-button. The two-accent rule is untouched — `save it` is ink, because red is still the rarity mark and nothing else |
+| 2026-11-07 | `← BACK` is replaced by a floating circular chip **on quest detail only** | Directly requested. "Nothing floats on a photograph" existed so a glyph would never depend on whatever was underneath it; a 55%-ink circular chip solves that problem on its own terms. Every other screen keeps the mono `← BACK` on bone |
+| 2026-11-07 | The sticky `save it` bar became an action row under the hero | The reference puts the actions immediately below the photograph, where they are above the fold on open — so the one verb a stranger gets is still never scrolled past, which was the only job the sticky bar had |
+| 2026-11-07 | The native bottom nav carries three doors: `home` · `post` · `you` | Consolidates the pinned "post a sidequest" pill and the front door's `you` text link into the reference's floating-chip placement. Still web-exempt (DESIGN deletes the tab bar on web only), still label-only so the quest list stays icon-free, and none of the three is a locked door — `post` and `you` meet the auth sheet at the moment of intent |
 | 2026-10-09 | Front-door chrome is two lines; `you` takes the top-right and the count drops to line two | The account door (`/you`, added with self-profile/settings) needs a home, and logo-left/account-right is the web convention — which displaced `LONDON · N SIDEQUESTS` from the single chrome line. Blessing the two-line chrome beats fighting the convention to keep one line. `you` is a text link (no icon — the quest list stays icon-free), auth-gated at intent. Flagged and resolved in `/design-review` (report-only), 2026-10-09 |
 | 2026-08-20 | Added `effort`/`nerve` (1..3 tiers) + `cost_pence` to `quest_templates` for the stamp block | The stamp block "replaces every badge, chip, XP counter" and is the core of quest detail — it can't ship rarity-only without three empty cells. Migration `009`, populated from the curated seed; nullable so a redo-minted template shows `—`. Reversible in one migration if the scale changes |
 | 2026-08-18 | Loading is a static layout placeholder, never a shimmer | "No skeleton shimmer" and "the masonry must never move after paint" are the same rule — reserving geometry is the only way to avoid reflow, and animating it is the only part that was ever banned |

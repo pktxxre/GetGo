@@ -63,25 +63,29 @@ describe('QuestList (front door)', () => {
     expect(screen.getByText(/LONDON .* 1 SIDEQUESTS/)).toBeTruthy();
   });
 
+  // The tabs are a swipeable pager, so the page next to the active one is mounted too (that's
+  // what stops a swipe showing a blank page). The inert `popular` tab shows the same time feed
+  // as `what's new`, so a tile legitimately appears more than once in the tree — these assert
+  // that it rendered at all, not how many copies the pager is holding.
   it('shows a real tile: caption plus the red rarity fact line', () => {
     mockFeedState = { items: [item()], status: 'ready', reload };
     render(<QuestList />);
-    expect(screen.getByText(/every neon sign london/)).toBeTruthy();
-    expect(screen.getByText('4TH')).toBeTruthy(); // tile drops the EVER suffix (detail keeps it)
-    expect(screen.getByText('WALTHAMSTOW')).toBeTruthy();
+    expect(screen.getAllByText(/every neon sign london/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('4TH').length).toBeGreaterThan(0); // tile drops EVER (detail keeps it)
+    expect(screen.getAllByText('WALTHAMSTOW').length).toBeGreaterThan(0);
   });
 
   it('loading says developing…, never the empty copy', () => {
     mockFeedState = { items: [], status: 'loading', reload };
     render(<QuestList />);
-    expect(screen.getByText('developing…')).toBeTruthy();
+    expect(screen.getAllByText('developing…').length).toBeGreaterThan(0);
     expect(screen.queryByText(/nothing here yet/i)).toBeNull();
   });
 
   it('empty says nothing here yet, never developing…', () => {
     mockFeedState = { items: [], status: 'ready', reload };
     render(<QuestList />);
-    expect(screen.getByText(/NOTHING HERE YET/)).toBeTruthy();
+    expect(screen.getAllByText(/NOTHING HERE YET/).length).toBeGreaterThan(0);
     expect(screen.queryByText('developing…')).toBeNull();
   });
 
@@ -128,5 +132,28 @@ describe('QuestList (front door)', () => {
     render(<QuestList />);
     fireEvent.press(screen.getByText('nearby'));
     expect(screen.getByText('DEPTFORD')).toBeTruthy();
+  });
+});
+
+describe('QuestList floating nav', () => {
+  it('the "post" door opens compose for a stranger — compose gates at submit, not at the door', () => {
+    mockSession = null;
+    render(<QuestList />);
+    fireEvent.press(screen.getByLabelText('post'));
+    expect(mockPush).toHaveBeenCalledWith('/compose');
+  });
+
+  it('the "post" door opens compose when signed in too', () => {
+    render(<QuestList />);
+    fireEvent.press(screen.getByLabelText('post'));
+    expect(mockPush).toHaveBeenCalledWith('/compose');
+  });
+
+  it('the "home" chip selects the first tab rather than navigating', () => {
+    render(<QuestList />);
+    fireEvent.press(screen.getByText('nearby'));
+    fireEvent.press(screen.getByLabelText('home'));
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(screen.getByText('what’s new')).toBeTruthy();
   });
 });
