@@ -56,6 +56,7 @@ export function BottomNav({ active, onPress }: Props) {
             hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
+            aria-selected={isActive}
             accessibilityLabel={item.label}
           >
             <Text style={[styles.label, isActive && styles.labelActive]}>{item.label}</Text>

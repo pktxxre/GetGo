@@ -88,7 +88,7 @@ export function TabRail({ tabs, activeIndex, onSelect, scrollX, pageWidth }: Pro
       keyboardShouldPersistTaps="handled"
     >
       <View>
-        <View style={styles.row}>
+        <View style={styles.row} accessibilityRole="tablist">
           {tabs.map((tab, i) => (
             <Pressable
               key={tab}
@@ -96,6 +96,7 @@ export function TabRail({ tabs, activeIndex, onSelect, scrollX, pageWidth }: Pro
               hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
               accessibilityRole="tab"
               accessibilityState={{ selected: i === activeIndex }}
+              aria-selected={i === activeIndex}
               accessibilityLabel={tab}
               onLayout={(e) => {
                 const { x, width } = e.nativeEvent.layout;
