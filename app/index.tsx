@@ -3,6 +3,7 @@ import {
   Animated,
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -189,7 +190,7 @@ export default function QuestList() {
         style={styles.pager}
       >
         {TABS.map((tab, i) => (
-          <View key={tab} style={{ width }}>
+          <View key={tab} style={[{ width }, PAGER_PAGE_WEB]}>
             {/* Mount the current page, its immediate neighbours, and anything a tab tap is
                 currently animating across. All four pages at once means four masonries and four
                 sets of photographs for what is, on three of them, the same feed. */}
@@ -308,6 +309,12 @@ function FeedPage({
     </ScrollView>
   );
 }
+
+// react-native-web wraps each `pagingEnabled` child in a snap container. Without a fill, the
+// page sizes to its content, the vertical ScrollView inside it grows to full height, and the
+// horizontal pager (overflow-y: hidden) clips it, so the page can't scroll on web at all.
+// Native lays the page out correctly, so this stays web-only.
+const PAGER_PAGE_WEB = Platform.OS === 'web' ? { flex: 1 } : null;
 
 const styles = StyleSheet.create({
   root: {

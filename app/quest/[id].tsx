@@ -4,6 +4,7 @@ import {
   Easing,
   Image,
   PanResponder,
+  Platform,
   ScrollView,
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -232,7 +233,7 @@ export default function QuestSheet() {
             style={styles.flex}
           >
           {items.map((item, i) => (
-            <View key={item.id} style={{ width }}>
+            <View key={item.id} style={[{ width }, PAGER_PAGE_WEB]}>
               {/* Only the current page and its neighbours are mounted: each page runs its own
                   quest fetch, so holding the whole feed open would be one request per tile. */}
               {Math.abs(i - active) > 1 ? null : (
@@ -272,6 +273,12 @@ export default function QuestSheet() {
     </View>
   );
 }
+
+// react-native-web wraps each `pagingEnabled` child in a snap container. Without a fill, the
+// page sizes to its content, the vertical ScrollView inside it grows to full height, and the
+// horizontal pager (overflow-y: hidden) clips it, so the page can't scroll on web at all.
+// Native lays the page out correctly, so this stays web-only.
+const PAGER_PAGE_WEB = Platform.OS === 'web' ? { flex: 1 } : null;
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: 'transparent' },
