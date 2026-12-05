@@ -1,0 +1,60 @@
+# Browser smoke tests
+
+These tests run the real Expo web app against this workspace's local Supabase stack. Auth,
+saved quests, post creation and Storage uploads are not mocked. Only a synthetic fixture
+image is served by Playwright, so seeded quest photos do not need an external image service.
+
+## Run
+
+Prerequisites: a Node version supported by the installed Expo/React Native SDK, Docker running,
+and the local Supabase CLI. Start the stack and apply migrations without resetting local data:
+
+```sh
+npx supabase start
+npx supabase migration up --local
+npx playwright install chromium
+npm run test:e2e
+```
+
+Set `EXPO_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321` and the local anonymous key in `.env`, or
+export both variables. The runner refuses a hosted backend. It reads `project_id` from
+`supabase/config.toml` to find this workspace's local database container via the Docker CLI.
+It also needs the local mail catcher on port 54324. It never requests a production service key.
+
+The runner starts and stops its own Metro server on **8082**; leave that port free. Your
+normal development server on 8081 is unaffected. It runs Chromium serially at mobile
+(390 × 844, touch-capable) and desktop (1280 × 800) sizes. To run one layout:
+
+```sh
+npm run test:e2e -- --project=mobile-web
+```
+
+## What is checked
+
+- Browse a quest → save → email OTP → invalid-code recovery → first-time handle claim → save
+  completes automatically → saved log → reload retains the session and saved quest.
+- Choose an actual file through the browser picker → upload to local Supabase Storage → create
+  a real post → load its uploaded image → find the post in your log. Database assertions confirm
+  the save and post/photo rows were persisted.
+- Cold quest links and signed-out `/you` have working exits.
+- Settings stays open when a signed-in user reloads, while signed-out settings redirects home.
+- Tab taps and horizontal wheel input update selection; quest carousel pages continue mounting
+  beyond the initial neighbours.
+- A downward mouse drag dismisses the quest sheet when it is at its top.
+- Web tabs expose their selected state to assistive technology.
+
+Each test creates unique accounts, templates and posts. Teardown removes only that test's
+rows and uploaded objects; it never resets the database or edits existing seed data. Privileged
+SQL is used for fixture setup/cleanup and persistence assertions, **not** to claim RLS security
+coverage. RLS assertions remain in the pgTAP suite. Captured test emails remain in local Mailpit.
+
+## Results and limitations
+
+Reports, failure screenshots, traces and completed-post screenshots live under `.context/`.
+Open the latest report with `npx playwright show-report .context/e2e-report`.
+Traces can contain local test-session details; do not publish them unreviewed.
+
+This verifies **web Chromium**, not native iOS/Android gestures or live SMTP delivery. A mobile
+viewport and browser mouse drag are not evidence of native finger-driven gesture arbitration.
+Use the simulator/real-device pass and TestFlight runbook for those checks. Jest remains
+separate (`npm test`); it deliberately excludes `e2e/`.

@@ -29,6 +29,7 @@
     "react-native-web": "^0.21.2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@testing-library/react-native": "^13.3.3",
     "@types/jest": "^30.0.0",
     "@types/react": "~19.2.2",
@@ -43,6 +44,7 @@
     "web": "expo start --web",
     "test": "jest",
     "test:watch": "jest --watch",
+    "test:e2e": "playwright test",
     "build:ios": "npx eas-cli@latest build --platform ios --profile production",
     "build:ios:sim": "npx eas-cli@latest build --platform ios --profile simulator --local",
     "submit:ios": "npx eas-cli@latest submit --platform ios --profile production --latest",
@@ -55,6 +57,7 @@
     "setupFiles": [
       "<rootDir>/jest.setup.js"
     ],
+    "testPathIgnorePatterns": ["/node_modules/", "/e2e/"],
     "transformIgnorePatterns": [
       "node_modules/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|native-base|react-native-svg|@supabase/.*))"
     ]
