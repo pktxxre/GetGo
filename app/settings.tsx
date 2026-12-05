@@ -22,7 +22,7 @@ import { BackLink } from '../components/shell/BackLink';
  * destructive action is ink; the warning leans on brick `error`, never pure red.
  */
 export default function SettingsScreen() {
-  const { session, signOut } = useSession();
+  const { session, initializing, signOut } = useSession();
   const email = session?.user?.email ?? null;
   const insets = useSafeAreaInsets();
 
@@ -43,11 +43,11 @@ export default function SettingsScreen() {
   }, [session]);
 
   // Reached only from /you (which is signed-in), but a cold deep link could land here signed-out.
-  // Send them home rather than show an account page with no account.
+  // Wait for persisted auth before deciding: a reload starts with session=null even when signed in.
   useEffect(() => {
-    if (!session) router.replace('/');
-  }, [session]);
-  if (!session) return null;
+    if (!initializing && !session) router.replace('/');
+  }, [session, initializing]);
+  if (initializing || !session) return null;
 
   const doSignOut = async () => {
     await signOut();
