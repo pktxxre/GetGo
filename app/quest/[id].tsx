@@ -1,10 +1,9 @@
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Animated,
   Easing,
   Image,
   PanResponder,
-  Platform,
   ScrollView,
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -17,6 +16,7 @@ import {
 import { router, useLocalSearchParams } from 'expo-router';
 import { color, layout, motion, space, type } from '../../theme/tokens';
 import { useFeedList } from '../../lib/feedList';
+import { PAGER_PAGE_WEB, useWebPageSettle } from '../../lib/pager';
 import { QuestPage, type HeroRect } from '../../components/quest/QuestPage';
 import type { FeedItem } from '../../lib/feed';
 
@@ -62,10 +62,15 @@ export default function QuestSheet() {
 
   // The carousel's pages. If the tapped id isn't in the published list (deep link, or a list
   // that has since changed), fall back to a single synthetic page so the sheet still works.
-  const items: FeedItem[] = useMemo(() => {
+  //
+  // Frozen at open. The list is shared context, and other screens keep publishing into it while
+  // the sheet is up: the feed underneath finishing its load after a cold deep link, or an
+  // author's profile pushed from the byline. Following those live would swap the quest on screen
+  // for whatever sits at the same index in the new list.
+  const [items] = useState<FeedItem[]>(() => {
     if (feedItems.some((i) => i.id === params.id)) return feedItems;
     return [{ id: params.id, caption: null, ordinal: null, neighbourhood: null, handle: null, photo: null }];
-  }, [feedItems, params.id]);
+  });
 
   // Where the carousel starts. Captured once — the pager's own scrolling must not re-seed it.
   const initialIndex = useRef(Math.max(0, items.findIndex((i) => i.id === params.id))).current;
@@ -84,6 +89,7 @@ export default function QuestSheet() {
     // so. Without this the drag-to-dismiss stays disabled on every page after the first.
     atTop.current = true;
   };
+  const settleOnWeb = useWebPageSettle(onPageSettled);
 
   // ── the zoom ──────────────────────────────────────────────────────────────────────────
   const progress = useRef(new Animated.Value(0)).current;
@@ -229,6 +235,7 @@ export default function QuestSheet() {
               if (initialIndex > 0) pagerRef.current?.scrollTo({ x: initialIndex * width, animated: false });
             }}
             onMomentumScrollEnd={onPageSettled}
+            onScroll={settleOnWeb}
             scrollEventThrottle={16}
             style={styles.flex}
           >
@@ -273,12 +280,6 @@ export default function QuestSheet() {
     </View>
   );
 }
-
-// react-native-web wraps each `pagingEnabled` child in a snap container. Without a fill, the
-// page sizes to its content, the vertical ScrollView inside it grows to full height, and the
-// horizontal pager (overflow-y: hidden) clips it, so the page can't scroll on web at all.
-// Native lays the page out correctly, so this stays web-only.
-const PAGER_PAGE_WEB = Platform.OS === 'web' ? { flex: 1 } : null;
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: 'transparent' },

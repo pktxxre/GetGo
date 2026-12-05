@@ -151,9 +151,14 @@ describe('QuestList floating nav', () => {
 
   it('the "home" chip selects the first tab rather than navigating', () => {
     render(<QuestList />);
+    const selected = (name: string) =>
+      screen.getByRole('tab', { name }).props.accessibilityState?.selected;
     fireEvent.press(screen.getByText('nearby'));
+    expect(selected('nearby')).toBe(true);
     fireEvent.press(screen.getByLabelText('home'));
     expect(mockPush).not.toHaveBeenCalled();
-    expect(screen.getByText('what’s new')).toBeTruthy();
+    // Every label always renders, so asserting the text is present proves nothing: check selection.
+    expect(selected('what’s new')).toBe(true);
+    expect(selected('nearby')).toBe(false);
   });
 });

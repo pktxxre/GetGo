@@ -6,6 +6,9 @@ import type { FeedItem } from '../../lib/feed';
 import { ordinalize } from '../../lib/format';
 import { GradedImage } from '../GradedImage';
 
+/** How long a tap waits for the photo's rect before opening without the zoom. */
+const MEASURE_TIMEOUT_MS = 150;
+
 /**
  * One masonry tile: photo → caption → mono fact line.
  *
@@ -42,13 +45,23 @@ export function QuestTile({ item }: { item: FeedItem }) {
       go();
       return;
     }
+    // A measurement that never reports back (detached view, dropped callback) must not swallow
+    // the tap: after a beat, open without the zoom. Whichever path lands first wins.
+    let done = false;
+    const once = (rect?: { x: number; y: number; width: number; height: number }) => {
+      if (done) return;
+      done = true;
+      clearTimeout(fallback);
+      go(rect);
+    };
+    const fallback = setTimeout(() => once(), MEASURE_TIMEOUT_MS);
     photoRef.current.measureInWindow((x, y, width, height) => {
-      go(width > 0 && height > 0 ? { x, y, width, height } : undefined);
+      once(width > 0 && height > 0 ? { x, y, width, height } : undefined);
     });
   };
 
-  // Pinterest depresses a tile under the finger. Scale only, 180ms budget, no spring —
-  // DESIGN.md bans bounce; this is a press acknowledgement, not a flourish.
+  // Pinterest depresses a tile under the finger. Scale only, ~90ms (half the 180ms micro
+  // budget), no spring — DESIGN.md bans bounce; this is a press acknowledgement, not a flourish.
   const scale = useRef(new Animated.Value(1)).current;
   const press = (to: number) =>
     Animated.timing(scale, {

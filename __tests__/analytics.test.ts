@@ -20,11 +20,20 @@ import {
 beforeEach(async () => {
   mockFrom.mockClear();
   chain.insert = jest.fn().mockResolvedValue({ error: null });
+  chain.upsert = jest.fn().mockResolvedValue({ error: null });
   __resetVisitorCache();
   await AsyncStorage.clear();
 });
 
 describe('getVisitorId', () => {
+  // Regression: trackVisit and identify fire in the same tick once the session resolves. Two
+  // concurrent first-run reads used to mint two uuids, splitting one person across two visitors.
+  it('gives concurrent first-run callers the same id', async () => {
+    const [a, b] = await Promise.all([getVisitorId(), getVisitorId()]);
+    expect(a).toBe(b);
+    expect(await AsyncStorage.getItem('getgo.visitor_id')).toBe(a);
+  });
+
   it('mints a uuid on first run and persists it', async () => {
     const id = await getVisitorId();
     expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
@@ -80,7 +89,7 @@ describe('trackVisit', () => {
   // UPDATE policy on an append-only table (see 026). The unique index rejects the repeat instead.
   it('uses a plain insert, so the client never needs UPDATE on the table', async () => {
     await trackVisit();
-    expect(chain.upsert).toBeUndefined();
+    expect(chain.upsert).not.toHaveBeenCalled();
     expect(chain.insert).toHaveBeenCalledTimes(1);
   });
 });

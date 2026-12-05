@@ -27,7 +27,7 @@ const VISITOR_KEY = 'getgo.visitor_id';
 const isWebSSR = Platform.OS === 'web' && typeof window === 'undefined';
 
 /** In-memory cache so a session's events share one id without re-reading storage each time. */
-let cachedVisitorId: string | null = null;
+let pendingVisitorId: Promise<string> | null = null;
 
 /**
  * The anonymous visitor id — a random uuid, generated once and kept. Not a device id, not a
@@ -39,21 +39,23 @@ let cachedVisitorId: string | null = null;
  * *worse*. Degrading toward a pessimistic number is the only safe direction for a kill/continue
  * gate — it can never manufacture a pass.
  */
-export async function getVisitorId(): Promise<string> {
-  if (cachedVisitorId) return cachedVisitorId;
+export function getVisitorId(): Promise<string> {
+  // Memoize the promise, not just the value: `trackVisit` and `identify` fire in the same tick
+  // once the session resolves, and two concurrent first-run reads would each mint their own uuid,
+  // splitting one person's visit and sign-in across two visitor ids.
+  pendingVisitorId ??= loadVisitorId();
+  return pendingVisitorId;
+}
+
+async function loadVisitorId(): Promise<string> {
   try {
     const stored = await AsyncStorage.getItem(VISITOR_KEY);
-    if (stored) {
-      cachedVisitorId = stored;
-      return stored;
-    }
+    if (stored) return stored;
     const fresh = uuidv4();
     await AsyncStorage.setItem(VISITOR_KEY, fresh);
-    cachedVisitorId = fresh;
     return fresh;
   } catch {
-    cachedVisitorId = cachedVisitorId ?? uuidv4();
-    return cachedVisitorId;
+    return uuidv4();
   }
 }
 
@@ -127,5 +129,5 @@ export async function identify(userId: string): Promise<void> {
 
 /** Test seam — drops the in-memory visitor id so each test starts cold. */
 export function __resetVisitorCache(): void {
-  cachedVisitorId = null;
+  pendingVisitorId = null;
 }

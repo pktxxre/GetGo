@@ -80,15 +80,27 @@ select is(
   'a signed-in visitor cannot read the funnel back either'
 );
 
--- Append-only: no update and no delete policy, so a visitor cannot erase or rewrite their trail.
-select is(
-  (select count(*)::int from public.analytics_events
-    where visitor_id = 'a1000000-0000-0000-0000-000000000000'),
-  0,
-  'update/delete have no policy — with nothing selectable there is nothing to rewrite'
-);
+-- Append-only: actually try to rewrite and erase the trail, then check as the owner that the row
+-- survived. (Counting rows as this role proves nothing — with no select policy it reads 0 either
+-- way.) A missing grant and a missing policy are both a pass; only a row that changed fails.
+do $$
+begin
+  update public.analytics_events set user_id = null
+    where visitor_id = 'a1000000-0000-0000-0000-000000000000';
+  delete from public.analytics_events
+    where visitor_id = 'a1000000-0000-0000-0000-000000000000';
+exception when insufficient_privilege then null;
+end $$;
 reset role;
 reset request.jwt.claims;
+select is(
+  (select count(*)::int from public.analytics_events
+    where visitor_id = 'a1000000-0000-0000-0000-000000000000'
+      and kind = 'identify'
+      and user_id = '44444444-4444-4444-4444-444444444444'),
+  1,
+  'append-only: a visitor’s update and delete both leave their trail untouched'
+);
 
 -- ── funnel_metrics is service-role only ───────────────────────────────────────────────────────
 select ok(

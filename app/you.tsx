@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, layout, space, type } from '../theme/tokens';
 import { useSession } from '../lib/auth';
 import { useFeedList } from '../lib/feedList';
+import { PAGER_PAGE_WEB, useWebPageSettle } from '../lib/pager';
 import { fetchMyHandle } from '../lib/profile';
 import { useUserPosts } from '../hooks/useUserPosts';
 import { useSavedQuests } from '../hooks/useSavedQuests';
@@ -130,6 +131,7 @@ export default function YouScreen() {
     if (index !== active) setActive(index);
     endJump();
   };
+  const settleOnWeb = useWebPageSettle(onPageSettled);
 
   // No session (a cold deep link to /you) — capture identity, then the grid renders itself once
   // the session context updates. Closing goes home rather than dead-ending on a blank page.
@@ -169,6 +171,7 @@ export default function YouScreen() {
         showsHorizontalScrollIndicator={false}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], {
           useNativeDriver: true,
+          listener: settleOnWeb,
         })}
         scrollEventThrottle={16}
         onMomentumScrollEnd={onPageSettled}
@@ -177,7 +180,7 @@ export default function YouScreen() {
         {TABS.map((tab, i) => {
           const isSaved = i === SAVED_INDEX;
           return (
-            <View key={tab} style={{ width }}>
+            <View key={tab} style={[{ width }, PAGER_PAGE_WEB]}>
               {!shouldMount(i) ? null : (
                 <LogPage
                   columns={columns}
@@ -240,9 +243,10 @@ function LogPage({
         <View style={styles.empty} accessibilityLiveRegion="polite">
           <Text style={styles.emptyLine}>{STATE_COPY.failed.stamp.toUpperCase()}</Text>
           <Text style={styles.emptyHint}>{STATE_COPY.failed.body}</Text>
-          <Text style={styles.retry} onPress={reload} accessibilityRole="button">
-            {SHELL_COPY.retry}
-          </Text>
+          {/* 12pt line + 16pt slop each side = the 44pt floor (DESIGN.md → Accessibility). */}
+          <Pressable onPress={reload} hitSlop={16} accessibilityRole="button" style={styles.retryHit}>
+            <Text style={styles.retry}>{SHELL_COPY.retry}</Text>
+          </Pressable>
         </View>
       ) : null}
 
@@ -286,5 +290,6 @@ const styles = StyleSheet.create({
   empty: { paddingTop: space.huge, alignItems: 'center', gap: space.md },
   emptyLine: { ...type.microLabel, color: color.inkMuted },
   emptyHint: { ...type.secondary, color: color.inkMuted, textAlign: 'center', maxWidth: 280 },
+  retryHit: { alignSelf: 'flex-start' },
   retry: { ...type.dataLine, color: color.ink, textDecorationLine: 'underline', marginTop: space.sm },
 });

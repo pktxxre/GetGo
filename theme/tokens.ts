@@ -57,7 +57,6 @@ export const layout = {
  * these are the named durations the Pinterest-style surfaces share so they stay in step.
  */
 export const motion = {
-  tabUnderline: 200, // the underline slides; the grid under it hard-cuts
   page: 320,
   micro: 180,
   easing: [0.2, 0, 0, 1] as const, // DESIGN.md → Motion, list→detail curve
@@ -108,7 +107,6 @@ export const type = {
   stampValue: { fontFamily: font.displayMedium, fontSize: 22, lineHeight: 22, letterSpacing: -0.22 },
   wordmark: { fontFamily: font.display, fontSize: 22, lineHeight: 26, letterSpacing: -0.22 },
   body: { fontFamily: font.text, fontSize: 16, lineHeight: 24 },
-  tileCaption: { fontFamily: font.text, fontSize: 15, lineHeight: 20 },
   secondary: { fontFamily: font.text, fontSize: 14, lineHeight: 20, letterSpacing: 0.07 },
   buttonLabel: { fontFamily: font.textSemibold, fontSize: 15, lineHeight: 15, letterSpacing: 0.15 },
   // The front-door tab rail. Set in the TEXT face, not mono: these labels are now large and

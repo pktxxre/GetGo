@@ -3,7 +3,7 @@ import {
   Animated,
   NativeScrollEvent,
   NativeSyntheticEvent,
-  Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,6 +13,7 @@ import {
 import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, layout, space, type } from '../theme/tokens';
+import { PAGER_PAGE_WEB, useWebPageSettle } from '../lib/pager';
 import { useFeed } from '../hooks/useFeed';
 import { useNearby } from '../hooks/useNearby';
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
@@ -20,7 +21,7 @@ import { Masonry, columnCountForWidth } from '../components/feed/Masonry';
 import { TabRail } from '../components/feed/TabRail';
 import { TilePlaceholder } from '../components/shell/Placeholder';
 import { StateScreen } from '../components/shell/StateScreen';
-import { BottomNav } from '../components/shell/BottomNav';
+import { BottomNav, NAV_CHIP_HEIGHT } from '../components/shell/BottomNav';
 import { AuthSheet } from '../components/auth/AuthSheet';
 import { SHELL_COPY } from '../components/shell/copy';
 import { useSession } from '../lib/auth';
@@ -130,6 +131,7 @@ export default function QuestList() {
     if (index !== active) setActive(index);
     endJump();
   };
+  const settleOnWeb = useWebPageSettle(onPageSettled);
 
   const onNav = (key: 'home' | 'post' | 'you') => {
     if (key === 'home') {
@@ -186,6 +188,7 @@ export default function QuestList() {
         // Native-driven so the tab underline tracks the finger at 60fps instead of trailing it.
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], {
           useNativeDriver: true,
+          listener: settleOnWeb,
         })}
         scrollEventThrottle={16}
         onMomentumScrollEnd={onPageSettled}
@@ -259,7 +262,7 @@ function FeedPage({
         styles.pageContent,
         // Clear the floating nav (46pt tall, sitting above the home indicator) so the last
         // tile is never trapped underneath it.
-        { paddingBottom: bottomInset + 46 + space.xxl },
+        { paddingBottom: bottomInset + NAV_CHIP_HEIGHT + space.xxl },
       ]}
       showsVerticalScrollIndicator={false}
     >
@@ -288,9 +291,10 @@ function FeedPage({
           {status === 'needsLocation' ? (
             <Text style={styles.emptyHint}>{SHELL_COPY.nearbyDeniedBody}</Text>
           ) : null}
-          <Text style={styles.retry} onPress={reload} accessibilityRole="button">
-            {SHELL_COPY.retry}
-          </Text>
+          {/* 12pt line + 16pt slop each side = the 44pt floor (DESIGN.md → Accessibility). */}
+          <Pressable onPress={reload} hitSlop={16} accessibilityRole="button" style={styles.retryHit}>
+            <Text style={styles.retry}>{SHELL_COPY.retry}</Text>
+          </Pressable>
         </View>
       ) : null}
 
@@ -312,12 +316,6 @@ function FeedPage({
     </ScrollView>
   );
 }
-
-// react-native-web wraps each `pagingEnabled` child in a snap container. Without a fill, the
-// page sizes to its content, the vertical ScrollView inside it grows to full height, and the
-// horizontal pager (overflow-y: hidden) clips it, so the page can't scroll on web at all.
-// Native lays the page out correctly, so this stays web-only.
-const PAGER_PAGE_WEB = Platform.OS === 'web' ? { flex: 1 } : null;
 
 const styles = StyleSheet.create({
   root: {
@@ -390,6 +388,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     maxWidth: 280,
   },
+  retryHit: { alignSelf: 'flex-start' },
   retry: {
     ...type.dataLine,
     color: color.ink,

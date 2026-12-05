@@ -4,6 +4,9 @@ import { color, layout, space, type } from '../../theme/tokens';
 
 export type NavKey = 'home' | 'post' | 'you';
 
+/** Chip height. Exported so scrolling screens can clear the nav without restating the number. */
+export const NAV_CHIP_HEIGHT = 46;
+
 type Props = {
   active?: NavKey;
   onPress: (key: NavKey) => void;
@@ -39,7 +42,7 @@ export function BottomNav({ active, onPress }: Props) {
   return (
     <View
       style={[styles.bar, { bottom: Math.max(insets.bottom, space.md) + space.sm }]}
-      // Decorative container only; the chips underneath carry the roles.
+      // box-none: the bar itself never eats a tap meant for the grid behind it; only the chips do.
       pointerEvents="box-none"
       accessibilityRole="tablist"
     >
@@ -49,7 +52,7 @@ export function BottomNav({ active, onPress }: Props) {
           <Pressable
             key={item.key}
             onPress={() => onPress(item.key)}
-            style={[styles.chip, isActive && styles.chipActive]}
+            style={styles.chip}
             hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
@@ -74,15 +77,12 @@ const styles = StyleSheet.create({
   },
   chip: {
     minWidth: 92,
-    height: 46,
+    height: NAV_CHIP_HEIGHT,
     paddingHorizontal: space.lg,
     borderRadius: layout.radiusPill,
     backgroundColor: color.ink,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  chipActive: {
-    backgroundColor: color.ink,
   },
   label: {
     ...type.buttonLabel,

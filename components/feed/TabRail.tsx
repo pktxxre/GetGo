@@ -82,7 +82,7 @@ export function TabRail({ tabs, activeIndex, onSelect, scrollX, pageWidth }: Pro
       // to its content instead.
       style={styles.railBox}
       contentContainerStyle={styles.rail}
-      // The rail scrolls itself; the pager underneath owns the page-change gesture.
+      // A tab tap lands on the first touch even if a keyboard is up elsewhere.
       keyboardShouldPersistTaps="handled"
     >
       <View>
