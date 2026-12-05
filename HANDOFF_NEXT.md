@@ -3,6 +3,48 @@
 For the *why* behind decisions, read `CLAUDE.md`, `DESIGN.md`, `SHELL_SPEC.md`, and the
 original `HANDOFF.md`. This file is the running "what do I do next" log — newest update first.
 
+## Update — 2026-12-05: curated catalog importer (D15), linked to real posts
+
+Owner said “keep building”, then explicitly chose **link curated quests to real completed-quest
+posts/photos**, not a separate editorial suggestions feed. Implemented the locked D15 import
+path without changing the app's post-is-a-completion model or adding schema/RLS policies.
+
+- **`content/quests.json`** — versioned catalog, intentionally empty until verified real content
+  is supplied. No copied preview fixtures, invented authors, stock photos or fake completion
+  counts. `content/README.md` documents the entry format and sourcing requirements.
+- **`npm run catalog:check`** — offline whole-file validation and preview. Strict fields;
+  unique stable slugs and origin-post IDs; bounded copy; finite lat/lon; integer pence with
+  free=0 vs unknown=null; nullable 1–3 effort/nerve tiers. No database or credentials needed.
+- **`npm run --silent catalog:plan`** — generates one reviewable SQL transaction. Content is
+  not migration history. Coordinates use longitude/latitude correctly in PostGIS. Data-string
+  quoting is tested against real Postgres, including apostrophes/backslashes/Unicode.
+- **`npm run catalog:import`** — explicit **local-only** apply via the configured workspace
+  Supabase Docker container. It never follows a hosted `.env` URL, resets data or asks for a
+  production service key. The CLI local-write path is exercised end to end by the DB checks.
+- **Stable upserts:** curated templates retain IDs; user-created slug collisions are rejected.
+  Metadata-only entries never create feed posts. Optional `originPostId` must name an existing
+  live public post with a live author and photo record. An untemplated source can get the same
+  one-time ordinal-1 link used by first-save minting; existing stamps/origins cannot be replaced.
+  Source author, caption, post title, photo, location, creation time and XP remain unchanged.
+- **Atomic and concurrent:** any bad entry rolls back the entire file. Source-post advisory
+  locks match first-save minting; both real race orders were checked, retaining the winner's
+  one template and ordinal. No new completion, photo, user, rating or XP row is manufactured.
+- **Fresh verification:** Jest **264 tests / 43 suites** (34 catalog cases); **15 explicit local
+  import/DB integration checks** (`npm run test:catalog:db`); pgTAP **252/252**; TypeScript clean;
+  `git diff --check` clean. Tests clean their uniquely identified disposable fixtures; no
+  catalog-test templates remain. Logs: `.context/catalog-{jest,db-tests,pgtap,tsc}.log`.
+
+**Operational details:** optional axes/cost are a full metadata snapshot (omitted → null).
+Removing a file entry does not delete database content, and omitting an origin does not unlink
+an existing completion. Imported template coordinates do not overwrite a real post's location;
+nearby sorting still uses that post's location. Existing already-minted **user-origin** quests
+are not silently reclassified into curated quests. See `content/README.md` before importing.
+
+**Delivery:** no new dependencies, migrations, UI changes, hosted writes, version bump, push,
+deployment or PR. The importer is implemented and tested; the actual launch catalog is still
+empty, awaiting real quest metadata and eligible source-post IDs/photos. The native-device,
+SMTP and release-decision follow-ups from the previous entries remain separate.
+
 ## Update — 2026-12-05: real web core-loop smoke suite and two browser-found fixes
 
 Owner approved the end-to-end pass. Added **Playwright** (`npm run test:e2e`), with Chromium
