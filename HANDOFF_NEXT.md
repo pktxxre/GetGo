@@ -3,6 +3,60 @@
 For the *why* behind decisions, read `CLAUDE.md`, `DESIGN.md`, `SHELL_SPEC.md`, and the
 original `HANDOFF.md`. This file is the running "what do I do next" log — newest update first.
 
+## Update — 2026-12-05: coverage continuation complete; final fixes committed, release decision pending
+
+Continued after `c04d1fa` (reduced motion). The six leftover untracked test files were present,
+but the pager test failed TypeScript, and the promised sheet `atTop` behavior needed a real
+regression assertion. Completed the batch and followed the failures through to narrow fixes.
+
+- **Client coverage:** save failure/retry and rating rollback; active-tab feed publication;
+  skip-first-focus refresh; saved-list inline error/retry; sheet mount-window movement and
+  scroll-guard behavior; tab-rail measurement/selection; web-settle debounce, latest callback,
+  native no-op and unmount cleanup. Added default/reduced-motion assertions for dismissal,
+  cancelled drags, both screens' tab jumps and automatic label scrolling. Client suite is now
+  **230 tests in 42 suites** (29 tests beyond the previously committed 201).
+- **Paging correction:** neighbouring QuestPages remain mounted and retain their vertical
+  position. Returning to a scrolled neighbour must not enable drag-dismiss. Track each mounted
+  page's top state and forget it only when that page leaves the mount window. Regression covers
+  returning to a retained neighbour and returning after an actual unmount.
+- **Motion correction:** TabRail's label auto-scroll now respects reduced motion, and a
+  cancelled reduced-motion drag returns directly to rest without starting an animation.
+- **028 — durable analytics unlink:** repair/deduplicate legacy account-attributed visits while
+  preserving anonymous arrival history; reject new attributed visits and client null-identify
+  rows; clear existing tombstoned-account links; require an active account with a profile row
+  lock so identify/delete transactions serialize. Preserve the existing hard-delete FK behavior.
+- **029 — truthful posting cohort:** gate #2 says “8% of savers post”, so count posting accounts
+  only within the qualifying saver cohort. Previously disjoint saver-only and poster-only
+  accounts could manufacture a positive post-rate. Retain the existing per-account, after-arrival,
+  soft-deletion, real-volume and null-rate semantics. Adjusted 026's incorrect old expectation
+  and added dedicated disjoint-cohort and visitor-ID-farming regressions.
+- **030 — trusted account status:** the public profile alone is not authoritative, since an
+  unexpired session can still edit it after deletion. Check the server-owned Auth ban too. Read
+  it in a separate statement after acquiring the profile lock, ensuring a fresh snapshot after
+  waiting for deletion, without inverting lock order. Regression covers profile edits after
+  deletion and confirms that no identity link can be recreated.
+- **Fresh verification:** Jest **230/230**; pgTAP **252/252 across 24 files**; `npx tsc --noEmit`
+  clean; Expo web export **10 routes**; `git diff --check` clean. Both actual concurrent lock
+  orders (identify-first and delete-first) passed against final 030. Probe and logs are under
+  `.context/check-analytics-race.py`, `.context/ship-race.log`, `.context/ship-{jest,pgtap,tsc,web}.log`.
+  Legacy-backfill behavior was also checked in a rollback-only database probe.
+
+**Delivery state:** changes are committed on the existing `pktxxre/pinterest-style-layout`
+branch. New migrations were applied **locally only**, without resetting the local database.
+No hosted migration, deployment, TestFlight build, push or PR was performed in this continuation.
+`VERSION` and `package.json` still say **0.5.0.0**. Ship's version classifier reports FRESH and
+the workspace-aware picker proposes **0.6.0.0**, with no competing workspace version claim.
+The `/ship` skill requires asking for MINOR feature releases; this decision remains pending.
+
+**Reviewable release drafts:** `.context/release-notes-draft.md` and `.context/pr-body-draft.md`.
+After the version decision: bump VERSION/package metadata, insert the prepared changelog entry,
+sync release documentation, then push and create the PR against `main` without changing branches.
+Use the fresh evidence above; do not claim a whole-branch coverage percentage was measured.
+
+**Still manual, not proved by mocked component tests:** native finger-driven tab/carousel/drag
+gesture arbitration, visual zoom handoff, and AuthSheet accepting an OTP on the simulator.
+These are carried forward explicitly, not represented as completed QA.
+
 ## Update — 2026-11-30: finished the Pinterest layout pass — the leftover screens now match (uncommitted)
 
 The one explicitly-deferred item from the Pinterest work (the 2026-11-07 entries, "Not done /
