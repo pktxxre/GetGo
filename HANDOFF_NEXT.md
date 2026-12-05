@@ -3,6 +3,45 @@
 For the *why* behind decisions, read `CLAUDE.md`, `DESIGN.md`, `SHELL_SPEC.md`, and the
 original `HANDOFF.md`. This file is the running "what do I do next" log — newest update first.
 
+## Update — 2026-12-05: real web core-loop smoke suite and two browser-found fixes
+
+Owner approved the end-to-end pass. Added **Playwright** (`npm run test:e2e`), with Chromium
+mobile and desktop projects, a fresh Metro server on 8082, disposable fixtures in this
+workspace's local Supabase, and a hard refusal to run against a hosted backend. No API results
+are mocked: the suite signs in via a real email OTP captured by local Mailpit, claims a handle,
+saves a quest, reloads the saved log, selects a file, uploads it to Storage, creates a real post,
+loads its image and finds it in the author's log. Only synthetic seed-photo pixels are supplied
+by the test. Cleanup removes test-owned accounts/templates/posts/analytics and verifies uploaded
+objects are gone before deleting the test account. Existing seed/user data is not reset.
+
+- **8 browser tests pass**: 4 scenarios at mobile 390×844 and desktop 1280×800. Besides the full
+  journey, these cover cold-link exits, signed-out log/settings, horizontal tab selection,
+  carousel mount-window movement, and browser mouse drag-dismiss from the top.
+- **`b84a3a8`** — browser DOM exposed no selected state on tabs despite native
+  `accessibilityState.selected`. Added explicit `aria-selected` to TabRail/BottomNav and a
+  `tablist` for the rail. Both layouts verify actual web selection, not just component props.
+- **`8140714`** — a signed-in settings reload redirected home before persisted auth restored.
+  Settings now waits for `initializing` to finish. Both authenticated reload and genuinely
+  signed-out redirect are covered in the browser suite.
+- **Other checks:** 230 Jest tests still pass, TypeScript clean, web export has 10 routes.
+  No DB schema changed; the prior 252 pgTAP result is not claimed as a new run for this pass.
+- **Runbook:** `e2e/README.md`. Start local Supabase, apply local migrations, install Chromium,
+  then `npm run test:e2e`. The Docker CLI must be on PATH. The runner reads the workspace's
+  `project_id` for local fixture SQL and never needs a hosted service key. Jest excludes e2e/.
+- **Evidence:** `.context/qa/report.md`, `.context/qa/e2e-verified.log`, before/after screenshots,
+  `.context/e2e-report`, `.context/e2e-results`. Traces may contain local test-session details;
+  do not publish them unreviewed.
+- **Environment:** the old 8081 Metro server remained stale after edits, as previously noted.
+  Verification uses a fresh 8082 Metro or fresh export, not that stale bundle.
+
+**Still separate:** native finger-driven gesture arbitration, native OTP/photo picker, real
+SMTP delivery and device performance. No native simulator was booted; Maestro is not installed.
+A browser mouse drag is explicitly not recorded as native-touch QA.
+
+**Next:** native-device QA; the next product/content build is the real London quest catalog
+and its import pipeline. The release-version decision below is still pending; this QA pass
+did not bump a version, push a branch, apply hosted migrations or create a PR.
+
 ## Update — 2026-12-05: coverage continuation complete; final fixes committed, release decision pending
 
 Continued after `c04d1fa` (reduced motion). The six leftover untracked test files were present,
