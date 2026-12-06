@@ -9,6 +9,13 @@ export async function signInThroughSave(page: Page, request: APIRequestContext,
   // The carousel also mounts neighbouring quests. Never select their offscreen save buttons.
   const quest = page.getByText(scenario.quests[0].title, { exact: true }).locator('..');
   await quest.getByRole('button', { name: 'save it', exact: true }).click();
+  await completeEmailOnboarding(page, request, scenario);
+  await expect(quest.getByRole('button', { name: 'save it', exact: true })).toHaveText('saved');
+}
+
+/** Complete the actual email-code and handle steps on the currently open auth surface. */
+export async function completeEmailOnboarding(page: Page, request: APIRequestContext,
+  scenario: { email: string; handle: string }) {
   await page.getByRole('textbox', { name: 'your email' }).fill(scenario.email);
   await page.getByRole('button', { name: 'send me a code' }).click();
   await expect(page.getByRole('textbox', { name: '6-digit code' })).toBeVisible();
@@ -26,5 +33,4 @@ export async function signInThroughSave(page: Page, request: APIRequestContext,
   await page.getByRole('button', { name: 'let me in' }).click();
   await page.getByRole('textbox', { name: 'your handle' }).fill(scenario.handle);
   await page.getByRole('button', { name: 'claim it' }).click();
-  await expect(quest.getByRole('button', { name: 'save it', exact: true })).toHaveText('saved');
 }

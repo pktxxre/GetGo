@@ -48,8 +48,15 @@ const SAVED_INDEX = TABS.indexOf('saved');
 const LOADING_ASPECTS = [0.72, 0.9, 0.8, 0.66, 0.84, 0.76];
 
 export default function YouScreen() {
-  const { session } = useSession();
+  const { session, initializing } = useSession();
   const uid = session?.user?.id;
+  // An OTP session arrives BEFORE AuthSheet has fetched/claimed a first-time handle. Keep
+  // that same sheet mounted until its completion callback, not just until uid exists.
+  const [authenticating, setAuthenticating] = useState(false);
+  const [handleRevision, setHandleRevision] = useState(0);
+  useEffect(() => {
+    if (!initializing && !uid) setAuthenticating(true);
+  }, [initializing, uid]);
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const columns = columnCountForWidth(width);
@@ -74,7 +81,7 @@ export default function YouScreen() {
     return () => {
       live = false;
     };
-  }, [uid]);
+  }, [uid, handleRevision]);
 
   // Keep the pager aligned to the selected tab when the viewport width changes (rotation, iPad
   // split view). Page offsets are absolute pixels, so without this a rotation leaves the pager
@@ -136,10 +143,15 @@ export default function YouScreen() {
   };
   const settleOnWeb = useWebPageSettle(onPageSettled);
 
-  // No session (a cold deep link to /you) — capture identity, then the grid renders itself once
-  // the session context updates. Closing goes home rather than dead-ending on a blank page.
-  if (!uid) {
-    return <AuthSheet title="open your log" onClose={() => router.replace('/')} onAuthed={() => {}} />;
+  // Restoring an existing session is not the start of a new sign-in flow.
+  if (initializing) return null;
+  if (!uid || authenticating) {
+    return <AuthSheet title="open your log" onClose={() => router.replace('/')} onAuthed={() => {
+      setAuthenticating(false);
+      // The uid-triggered lookup may have read NULL before claimHandle committed. Refetch
+      // after onboarding, invalidating that older request so it cannot overwrite the name.
+      setHandleRevision((revision) => revision + 1);
+    }} />;
   }
 
   // Only the quests tab can hard-fail the whole screen; a saved failure is handled on its page.
