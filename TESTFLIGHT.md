@@ -4,6 +4,13 @@ The shortest honest path from this repo to a build on a tester's phone, then to 
 Written to be executed top to bottom. `CLAUDE.md` is the *why* of the product; this file is
 the *how* of shipping it.
 
+**2026-12-06 QA update:** native iOS Simulator gestures, email-code/handle onboarding and real
+HEIC/PNG library uploads have now been exercised. Two found bugs (cold `/you` dropping the
+handle step, compose's keyboard covering the action) are fixed. Current checks: 289 Jest tests,
+18 production-export browser checks, TypeScript clean, native gesture runner passing. See
+`NATIVE_QA.md`; physical camera/offline/device-performance and hosted SMTP checks remain open.
+This did not create an EAS build, upload a binary, apply hosted migrations or deploy a site.
+
 **Everything in "Already done" is in the repo. Everything in "Blocked on you" needs an
 account, a password or a credit card that only the owner has — those are the critical path,
 and two of them have multi-hour-to-multi-day lead times. Start them before writing any more
@@ -63,13 +70,11 @@ Verified after all of the above: `tsc` clean · Jest **175** passing · web expo
    "0 of 26" in this file came from a stale `.env` comment, not from the project. Nothing is
    needed from you here. To point the app at it, swap the two commented lines at the bottom of
    `.env`.
-3. **The feed would be empty.** `supabase/seed.sql` is dev fixtures with Lorem Picsum photos,
-   and the curated 50–100 London quests (`content/quests.json`, eng plan D15) **don't exist
-   yet**. Decide which you want:
-   - *Internal TestFlight only:* push the dev seed and accept placeholder photos — enough to
-     test the loop, not enough to judge the product.
-   - *Anyone whose opinion you care about:* the curated catalog has to be written first. That's
-     content work (quest text, axes, real photos), not an afternoon of code.
+3. **The launch feed needs real content.** The owner chose curated quests linked to **real
+   completed-quest posts/photos**, not an editorial suggestions feed or copied dev fixtures.
+   The D15 validator/importer is implemented (`content/README.md`); `content/quests.json` is
+   intentionally empty until verified source-post IDs and metadata are supplied. Do not push
+   `supabase/seed.sql` as the launch catalog or manufacture authors/completions.
 4. **Custom SMTP — and it is not just a rate limit.** This is now the only thing standing
    between you and real sign-ins on the hosted project. Two separate walls:
    - Supabase's built-in email service is rate limited to ~2/hour and is not intended for end

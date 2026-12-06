@@ -8,5 +8,7 @@ dist/
 .gstack/
 supabase/
 __tests__/
+.maestro/
+e2e/
 .env
 *.log

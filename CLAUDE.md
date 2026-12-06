@@ -126,7 +126,9 @@ Every RLS policy and every XP path ships with a test. Non-negotiable.
 - **Postgres — pgTAP via `supabase test db`.** This is where RLS, the XP trigger, the
   `create_post` RPC, and the level curve are tested.
 - **Client — Jest (`jest-expo`) + React Native Testing Library**, via `npm test`.
-- **E2E — Maestro.** App Store gate, not launch.
+- **Native gestures — Maestro**, via `npm run test:ios:gestures`, against an explicitly
+  selected, booted test simulator and local Supabase only. See `NATIVE_QA.md`. Simulator
+  touch events are not physical-device camera, performance or cellular-network certification.
 - **Web smoke — Playwright**, via `npm run test:e2e`, against local Supabase only. Covers the
   real browse → OTP → save → log → upload/post loop at mobile and desktop sizes. See
   `e2e/README.md` for prerequisites, test-owned fixture cleanup and native-QA limitations.

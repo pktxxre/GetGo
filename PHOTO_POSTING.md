@@ -61,7 +61,11 @@ A deterministic noisy PNG larger than 12MB exercises the actual encoder and uplo
 mobile and desktop sizes. Reports and measurements live under `.context/`; see
 [the browser runbook](e2e/README.md).
 
-Native image manipulation is unit-tested with module doubles, **not device-verified**. Before
-release, exercise an iOS/Android camera and library photo (including a large HEIC and rotated
-portrait), airplane-mode retry, and leaving during preparation/upload. Browser evidence does
-not establish native picker behavior, image orientation or device memory/performance.
+The **iOS Simulator library path was verified with real native modules** on 2026-12-06: a
+rotated HEIC and large PNG went through the actual picker/editor and upload, with JPEG bytes,
+dimensions, corner-pixel orientation and XP checked. Keyboard-open posting also passed after
+fixing the action bar's layout. See `NATIVE_QA.md` for measurements and evidence.
+
+Before release, still exercise physical iOS/Android cameras and libraries, airplane-mode retry,
+and leaving during preparation/upload. Neither browser nor simulator evidence establishes
+physical-camera behavior, Android behavior or real-device memory/performance.

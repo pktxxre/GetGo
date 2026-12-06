@@ -3,6 +3,56 @@
 For the *why* behind decisions, read `CLAUDE.md`, `DESIGN.md`, `SHELL_SPEC.md`, and the
 original `HANDOFF.md`. This file is the running "what do I do next" log — newest update first.
 
+## Update — 2026-12-06: native simulator QA, two found fixes, repeatable touch regression
+
+Owner said “keep working on what is next.” Xcode/runtime were available, so completed the
+next local reliability gate using a dedicated **iPhone 17 Pro / iOS 26.3 simulator**, Expo Go
+57.0.9 and Maestro 2.13.0. This is native simulator evidence, **not physical-device QA**.
+Read `NATIVE_QA.md` for prerequisites, reproduction commands and remaining release checks.
+
+- **`8688336` — cold `/you` onboarding fix.** Native OTP verification created a session and
+  immediately unmounted AuthSheet, skipping handle selection; the stored handle was NULL.
+  `/you` now retains that same sheet until onboarding completes, waits for session restoration,
+  and refetches the claimed handle without accepting a stale pre-claim response. Reproduced
+  before, verified after through the native handle form and stored/title value. Four focused
+  unit regressions and two real browser cases (mobile/desktop) cover the timing and reload.
+- **`47b09d5` — compose keyboard fix.** The absolute action bar ignored keyboard-avoidance
+  padding; fields/actions sat behind the software keyboard. It is now a pinned flex sibling
+  of the scroll area, with iOS keyboard-aware insets and interactive dismissal. Both photo
+  cases below were typed and posted **while the keyboard remained open**. Screenshot:
+  `.context/native-qa/keyboard-fixed.png`.
+- **Actual native library uploads:** synthetic PNG **10,069,417 → 442,569 bytes**, stored JPEG
+  **1206×804**; EXIF-orientation-6 HEIC **3,943,123 → 388,487 bytes**, stored JPEG **899×900**.
+  These measure the whole picker/editor/preparation/upload path, not preparation in isolation.
+  Downloaded payloads matched Storage lengths and JPEG signatures; decoded corner pixels
+  confirmed the orientations. Each intent persisted one photo and exactly one 50-XP award.
+  Measurements: `.context/native-qa/upload-measurements.json`; test images are not catalog data.
+- **`npm run test:ios:gestures`** — new local-only native touch runner +
+  `.maestro/quest-gestures.yaml`. Requires `GETGO_IOS_UDID` for an explicitly selected booted
+  test simulator, matching Expo Go, Maestro and Java. Starts isolated Metro on 8084 and
+  synthetic images on 8092; owns six unique local fixture quests and cleans only their IDs.
+  Verified tab tap/swipe selection, paging through quest four, mid-article downward scrolling
+  keeping the sheet open, and top drag-dismiss. A small below-threshold return-to-top nudge
+  avoids mistaking a visible back chip for scrollY=0. Completed runner:
+  `.context/ios-gestures/1796587732188-882170d71a/`; output `.context/native-qa/gesture-runner-verified.log`.
+- **Media generator:** `xcrun swift scripts/make-native-media.swift` creates reproducible noisy
+  PNG/rotated-HEIC fixtures in `.context/native-qa/`. No external or owner photos were used.
+- **Final checks:** Jest **289/289 / 46 suites**, TypeScript clean, production-export browser
+  **18/18** (`.context/native-qa/{jest,tsc,browser-verified}.log`), native touch runner passing,
+  real native OTP/handle and two library uploads passing. No schema/RLS changed, so the prior
+  260 pgTAP result is not claimed as a new run. Runner's hosted-backend refusal was checked.
+
+**Environment/delivery:** restored the existing local Colima/Supabase stack without a reset;
+no migrations were pending. Maestro/JDK are workspace-local under `.context/native-qa/tools`,
+not app dependencies or shell-profile changes. Native fixtures/accounts/uploads are test-owned
+and cleaned; reports remain under `.context/` and may include local session details. No hosted
+writes, new dependencies/migrations, version bump, push, deployment, EAS build or PR.
+
+**Next:** physical iOS camera, real-device offline/airplane-mode retry and abandonment, device
+memory/performance, Android behavior and hosted SMTP. The launch catalog is still intentionally
+empty awaiting real completed-quest source posts/photos and metadata; importer is ready. Do not
+reopen the editorial-feed decision or replace those sources with preview/test fixtures.
+
 ## Update — 2026-12-06: bounded photos, retry-safe posting and conservative cleanup
 
 Owner approved the recommended photo-posting reliability slice. Implemented the client and

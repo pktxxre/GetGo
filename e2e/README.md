@@ -47,6 +47,8 @@ This mode avoids live Metro rendering delays; assertions and backend calls are u
   a real post → load its uploaded image → find the post in your log. Database assertions confirm
   the save and post/photo rows were persisted.
 - Cold quest links and signed-out `/you` have working exits.
+- First-time sign-in through a cold `/you` link keeps the handle step mounted after OTP creates
+  the session; claiming the handle opens the log, and reload restores it without a new prompt.
 - Settings stays open when a signed-in user reloads, while signed-out settings redirects home.
 - Tab taps and horizontal wheel input update selection; quest carousel pages continue mounting
   beyond the initial neighbours.
