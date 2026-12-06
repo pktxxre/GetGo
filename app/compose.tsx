@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -164,8 +164,14 @@ export default function Compose() {
   };
 
   return (
-    <View style={styles.container}>
-      <ScrollView style={styles.page} contentContainerStyle={styles.scrollContent}>
+    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView
+        style={styles.page}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+      >
         <View style={[styles.body, { paddingTop: insets.top + space.sm }]}>
           <BackLink />
           <Text style={styles.title}>{isRedo ? 'you did this too' : 'post a sidequest'}</Text>
@@ -302,7 +308,7 @@ export default function Compose() {
       </View>
 
       {showAuth ? <AuthSheet title="post it to your log" onClose={() => setShowAuth(false)} onAuthed={onAuthed} /> : null}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -350,7 +356,7 @@ function TierRow({
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: color.ground },
   page: { flex: 1, backgroundColor: color.ground },
-  scrollContent: { paddingBottom: 120 }, // clear the sticky "post it" bar with room to spare
+  scrollContent: { paddingBottom: space.lg },
   body: {
     paddingHorizontal: layout.pageMargin,
     gap: space.lg,
@@ -430,10 +436,8 @@ const styles = StyleSheet.create({
   agree: { ...type.secondary, color: color.inkMuted, marginTop: space.sm },
   agreeLink: { color: color.ink, textDecorationLine: 'underline' },
   actionBar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
+    // A flex sibling stays pinned below the scroll area AND follows keyboard avoidance.
+    // Absolute bottom:0 ignores the avoiding view's padding and gets covered by iOS's keyboard.
     paddingHorizontal: layout.pageMargin,
     paddingTop: space.md,
     backgroundColor: color.ground,
