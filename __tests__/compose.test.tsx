@@ -31,6 +31,7 @@ jest.mock('../lib/posts', () => ({
   createPost: (...a: any[]) => mockCreatePost(...a),
   // poundsToPence is pure; use the real one so the cost field maps as it does in the app.
   poundsToPence: jest.requireActual('../lib/posts').poundsToPence,
+  createPostDraft: jest.requireActual('../lib/posts').createPostDraft,
 }));
 
 // captureLocation is thin device glue; stub it so the screen's wiring is what's under test.

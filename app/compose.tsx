@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,7 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { color, layout, space, type } from '../theme/tokens';
 import { useSession } from '../lib/auth';
 import { supabase } from '../lib/supabase';
-import { createPost, poundsToPence, type NewPostVisibility, type PhotoInput } from '../lib/posts';
+import { createPost, createPostDraft, poundsToPence, type NewPostVisibility, type PhotoInput, type PostDraft } from '../lib/posts';
 import { captureLocation, type CapturedLocation } from '../lib/location';
 import { BackLink } from '../components/shell/BackLink';
 import { GradedImage } from '../components/GradedImage';
@@ -51,8 +51,34 @@ export default function Compose() {
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showAuth, setShowAuth] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const draft = useRef<PostDraft | null>(null);
+  const sending = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      const abandoned = draft.current;
+      draft.current = null;
+      void abandoned?.discard();
+    };
+  }, []);
+  useEffect(() => () => {
+    if (photo?.uri.startsWith('blob:') && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(photo.uri);
+  }, [photo?.uri]);
+
+  const edit = (change: () => void) => {
+    if (!alive.current || sending.current || draft.current?.locked) return;
+    if (draft.current?.started) {
+      void draft.current.discard();
+      draft.current = null;
+    }
+    change();
+  };
 
   const pickFrom = async (source: 'camera' | 'library') => {
+    if (locked) return;
     setError(null);
     try {
       const perm =
@@ -69,19 +95,19 @@ export default function Compose() {
           : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85, allowsEditing: true, aspect: [4, 5] });
       if (result.canceled) return;
       const asset = result.assets[0];
-      setPhoto({ uri: asset.uri, mimeType: asset.mimeType, width: asset.width, height: asset.height });
+      edit(() => setPhoto({ uri: asset.uri, mimeType: asset.mimeType, width: asset.width, height: asset.height }));
     } catch {
       setError('couldn’t open the camera roll — give it another go.');
     }
   };
 
   const addLocation = async () => {
-    if (locating) return;
+    if (locating || locked) return;
     setError(null);
     setLocating(true);
     try {
       const loc = await captureLocation();
-      if (loc) setLocation(loc);
+      if (loc) edit(() => setLocation(loc));
       else setError('location is off — turn it on in settings, or post without it.');
     } finally {
       setLocating(false);
@@ -89,9 +115,12 @@ export default function Compose() {
   };
 
   const post = async () => {
-    if (!photo) return;
+    if (!alive.current || !photo || sending.current || locating) return;
+    sending.current = true;
+    const submission = draft.current ??= createPostDraft();
     setError(null);
     setPosting(true);
+    setLocked(true);
     try {
       const result = await createPost({
         photos: [photo],
@@ -108,11 +137,18 @@ export default function Compose() {
         lon: isRedo ? null : location?.lon ?? null,
         lat: isRedo ? null : location?.lat ?? null,
         neighbourhood: isRedo ? null : location?.neighbourhood ?? null,
-      });
-      router.replace(`/quest/${result.post.id}`);
+      }, submission);
+      if (alive.current) router.replace(`/quest/${result.post.id}`);
     } catch {
-      setError('couldn’t post that — give it another go.');
-      setPosting(false);
+      if (alive.current) {
+        setError(submission.locked
+          ? 'your post may have gone through. try again to check — your draft is kept.'
+          : 'couldn’t post that — give it another go.');
+        setLocked(submission.locked);
+        setPosting(false);
+      }
+    } finally {
+      sending.current = false;
     }
   };
 
@@ -140,7 +176,7 @@ export default function Compose() {
           {photo ? (
             <View>
               <GradedImage source={{ uri: photo.uri }} style={styles.preview} accessibilityLabel="your photo" />
-              <Pressable onPress={() => setPhoto(null)} hitSlop={8}>
+              <Pressable onPress={() => edit(() => setPhoto(null))} disabled={locked} hitSlop={8}>
                 <Text style={styles.replace}>replace photo</Text>
               </Pressable>
             </View>
@@ -165,7 +201,8 @@ export default function Compose() {
             <TextInput
               style={styles.nameField}
               value={title}
-              onChangeText={setTitle}
+              onChangeText={(value) => edit(() => setTitle(value))}
+              editable={!locked}
               placeholder="name your quest"
               placeholderTextColor={color.inkMuted}
               maxLength={80}
@@ -176,7 +213,8 @@ export default function Compose() {
           <TextInput
             style={styles.caption}
             value={caption}
-            onChangeText={setCaption}
+            onChangeText={(value) => edit(() => setCaption(value))}
+            editable={!locked}
             placeholder="what happened?"
             placeholderTextColor={color.inkMuted}
             multiline
@@ -191,8 +229,8 @@ export default function Compose() {
               axis reads "—" rather than a guess. */}
           {isRedo ? null : (
             <View style={styles.classify}>
-              <TierRow label="effort" value={effort} onPick={setEffort} />
-              <TierRow label="nerve" value={nerve} onPick={setNerve} />
+              <TierRow label="effort" value={effort} onPick={(value) => edit(() => setEffort(value))} disabled={locked} />
+              <TierRow label="nerve" value={nerve} onPick={(value) => edit(() => setNerve(value))} disabled={locked} />
               <View style={styles.classifyRow}>
                 <Text style={styles.classifyLabel}>COST</Text>
                 <View style={styles.costField}>
@@ -200,7 +238,8 @@ export default function Compose() {
                   <TextInput
                     style={styles.costInput}
                     value={cost}
-                    onChangeText={setCost}
+                    onChangeText={(value) => edit(() => setCost(value))}
+                    editable={!locked}
                     placeholder="0"
                     placeholderTextColor={color.inkMuted}
                     keyboardType="decimal-pad"
@@ -215,13 +254,13 @@ export default function Compose() {
               <View style={styles.classifyRow}>
                 <Text style={styles.classifyLabel}>WHERE</Text>
                 {location ? (
-                  <Pressable onPress={() => setLocation(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel="clear location">
+                  <Pressable onPress={() => edit(() => setLocation(null))} disabled={locked} hitSlop={8} accessibilityRole="button" accessibilityLabel="clear location">
                     <Text style={styles.tierOptionActive}>
                       {(location.neighbourhood ?? 'located').toUpperCase()}
                     </Text>
                   </Pressable>
                 ) : (
-                  <Pressable onPress={addLocation} hitSlop={8} disabled={locating} accessibilityRole="button" accessibilityLabel="add location">
+                  <Pressable onPress={addLocation} hitSlop={8} disabled={locating || locked} accessibilityRole="button" accessibilityLabel="add location">
                     <Text style={styles.tierOption}>{locating ? 'LOCATING…' : 'ADD LOCATION'}</Text>
                   </Pressable>
                 )}
@@ -232,7 +271,7 @@ export default function Compose() {
           {/* Privacy is per-post (CLAUDE.md). A mono two-state pick, not an account setting. */}
           <View style={styles.visRow}>
             {(['public', 'private'] as const).map((v) => (
-              <Pressable key={v} onPress={() => setVisibility(v)} hitSlop={8} accessibilityRole="button">
+              <Pressable key={v} onPress={() => edit(() => setVisibility(v))} disabled={locked} hitSlop={8} accessibilityRole="button">
                 <Text style={[styles.visOption, visibility === v && styles.visOptionActive]}>{v.toUpperCase()}</Text>
               </Pressable>
             ))}
@@ -243,7 +282,7 @@ export default function Compose() {
               stance so it reads even without tapping through. */}
           <Text style={styles.agree}>
             by posting, you agree to the{' '}
-            <Text style={styles.agreeLink} onPress={() => router.push('/guidelines')}>community guidelines</Text>
+            <Text style={styles.agreeLink} onPress={() => { if (!locked) router.push('/guidelines'); }}>community guidelines</Text>
             {' '}— zero tolerance for objectionable content.
           </Text>
         </View>
@@ -252,9 +291,9 @@ export default function Compose() {
       <View style={[styles.actionBar, { paddingBottom: insets.bottom + space.md }]}>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Pressable
-          style={[styles.postButton, (!photo || posting) && styles.postButtonDisabled]}
+          style={[styles.postButton, (!photo || posting || locating) && styles.postButtonDisabled]}
           onPress={onPostPress}
-          disabled={!photo || posting}
+          disabled={!photo || posting || locating}
           accessibilityRole="button"
           accessibilityLabel="post it"
         >
@@ -273,10 +312,12 @@ function TierRow({
   label,
   value,
   onPick,
+  disabled,
 }: {
   label: string;
   value: number | null;
   onPick: (tier: number | null) => void;
+  disabled?: boolean;
 }) {
   const tiers: [string, number][] = [
     ['low', 1],
@@ -291,6 +332,7 @@ function TierRow({
           <Pressable
             key={tier}
             onPress={() => onPick(value === tier ? null : tier)}
+            disabled={disabled}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={`${label} ${word}`}

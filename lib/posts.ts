@@ -1,12 +1,10 @@
 import { supabase } from './supabase';
 import { PHOTOS_BUCKET } from './photos';
+import type { PreparedPhoto } from './preparePhoto';
 
 /**
  * Post creation (T13-post) — the create side of the loop. A signed-in user photographs a
- * sidequest they went on and posts it; a post IS a completed quest (CLAUDE.md). This first
- * version mints a *first-of-its-kind* post (no template) — `create_post` stamps a NULL ordinal
- * and a source-keyed XP row for it (007/C5). Redoing an existing quest against its template,
- * and the mint-template RPC that lets others redo *this* one, are the follow-ups.
+ * sidequest they went on and posts it; a post IS a completed quest (CLAUDE.md).
  *
  * The DB owns the transaction and all XP math (create_post, D14); the client's only jobs are
  * to put the photo bytes in storage under the user's own prefix (011 RLS) and hand the object
@@ -22,9 +20,9 @@ export type NewPostVisibility = 'public' | 'private';
 export type PhotoInput = {
   /** local file uri from the image picker/camera. */
   uri: string;
-  /** mime type when the picker reports one; used for the storage contentType. */
+  /** Source metadata from the picker; uploads are always re-encoded as JPEG. */
   mimeType?: string | null;
-  /** pixel dimensions from the picker — threaded to create_post so the masonry never reflows. */
+  /** Source dimensions, not trusted for upload layout; preparation reads the decoded image. */
   width?: number | null;
   height?: number | null;
 };
@@ -82,15 +80,6 @@ export type CreatePostResult = {
   leveled_up: boolean;
 };
 
-const MIME_EXT: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/jpg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-  'image/heic': 'heic',
-  'image/heif': 'heif',
-};
-
 /** Lowercased extension (no dot). jpg unless the uri clearly says otherwise. */
 export function extFromUri(uri: string): string {
   const match = /\.([a-zA-Z0-9]{1,5})(?:\?|#|$)/.exec(uri);
@@ -115,55 +104,121 @@ export function uuidv4(): string {
   });
 }
 
-async function uploadPhoto(userId: string, postId: string, idx: number, photo: PhotoInput): Promise<string> {
-  const ext = photo.mimeType && MIME_EXT[photo.mimeType] ? MIME_EXT[photo.mimeType] : extFromUri(photo.uri);
-  const key = photoObjectKey(userId, postId, idx, ext);
-  // fetch(file://…).blob() is the cross-platform way to get the bytes (native + web).
-  const res = await fetch(photo.uri);
-  const blob = await res.blob();
-  const { error } = await supabase.storage
-    .from(PHOTOS_BUCKET)
-    .upload(key, blob, { contentType: photo.mimeType ?? blob.type ?? undefined, upsert: true });
-  if (error) throw error;
-  return key;
-}
+export type PostDraft = {
+  readonly id: string;
+  readonly started: boolean;
+  /** Once a post RPC has been sent, its outcome may be unknown. Retry the frozen submission. */
+  readonly locked: boolean;
+  submit: (input: CreatePostInput) => Promise<CreatePostResult>;
+  discard: () => Promise<void>;
+};
 
 /**
- * Upload the photos, then create the post in one RPC. Photos are required (create_post rejects
- * an empty set); the caller guarantees at least one. Returns the XP state to animate from.
+ * One immutable submission identity, held by compose across retries. Successful uploads are
+ * retained; a lost upload acknowledgement is reconciled at the same immutable object key.
+ * Never delete or overwrite bytes once a post RPC might have committed.
  */
-export async function createPost(input: CreatePostInput): Promise<CreatePostResult> {
-  if (input.photos.length === 0) throw new Error('a post needs at least one photo');
+export function createPostDraft(): PostDraft {
+  const id = uuidv4();
+  let owner: string | null = null;
+  let snapshot: CreatePostInput | null = null;
+  let pending: Promise<CreatePostResult> | null = null;
+  let disposed = false;
+  let commitSent = false;
+  let result: CreatePostResult | null = null;
+  const prepared: PreparedPhoto[] = [];
+  const uploaded = new Set<number>();
+  const attempted = new Set<string>();
+  const active = () => { if (disposed) throw new Error('post draft was discarded'); };
 
-  const { data: userData } = await supabase.auth.getUser();
-  const uid = userData.user?.id;
-  if (!uid) throw new Error('must be signed in to post');
+  async function send(input: CreatePostInput): Promise<CreatePostResult> {
+    active();
+    if (input.photos.length === 0) throw new Error('a post needs at least one photo');
+    const { data, error: authError } = await supabase.auth.getUser();
+    active();
+    const uid = data?.user?.id;
+    if (authError || !uid) throw new Error('must be signed in to post');
+    if (owner && owner !== uid) throw new Error('this draft belongs to another account');
+    owner = uid;
+    if (result) return result;
+    snapshot ??= { ...input, photos: input.photos.map((photo) => ({ ...photo })) };
 
-  const postId = uuidv4();
-  const paths: string[] = [];
-  for (let i = 0; i < input.photos.length; i++) {
-    paths.push(await uploadPhoto(uid, postId, i, input.photos[i]));
+    const paths: string[] = [];
+    for (let i = 0; i < snapshot.photos.length; i++) {
+      if (!prepared[i]) {
+        const { preparePhoto } = require('./preparePhoto') as typeof import('./preparePhoto');
+        prepared[i] = await preparePhoto(snapshot.photos[i]);
+      }
+      active();
+      const key = photoObjectKey(uid, id, i, 'jpg');
+      paths.push(key);
+      if (uploaded.has(i)) continue;
+      const bucket = supabase.storage.from(PHOTOS_BUCKET);
+      attempted.add(key); // Include a request whose response may be lost after the upload landed.
+      const { error } = await bucket.upload(key, prepared[i].bytes, { contentType: 'image/jpeg', upsert: false });
+      active();
+      if (error) {
+        if (String((error as { statusCode?: string }).statusCode) !== '409') throw error;
+        // Unique draft IDs and frozen bytes mean a duplicate can only be this draft's earlier
+        // upload. Verify it actually exists before accepting the lost acknowledgement.
+        const info = await bucket.info(key);
+        active();
+        if (info.error || info.data?.size !== prepared[i].bytes.byteLength || info.data?.contentType !== 'image/jpeg') throw error;
+      }
+      uploaded.add(i);
+    }
+
+    // Account changes during image preparation must not submit another person's draft.
+    const current = await supabase.auth.getUser();
+    active();
+    if (current.error || current.data?.user?.id !== owner) throw new Error('account changed before posting');
+    commitSent = true;
+    const { data: created, error } = await supabase.rpc('create_post', {
+      p_post_id: id,
+      p_photo_paths: paths,
+      p_template_id: snapshot.templateId ?? null,
+      p_caption: snapshot.caption?.trim() ? snapshot.caption.trim() : null,
+      p_visibility: snapshot.visibility ?? 'public',
+      p_photo_widths: prepared.map((p) => p.width),
+      p_photo_heights: prepared.map((p) => p.height),
+      p_title: snapshot.title?.trim() ? snapshot.title.trim() : null,
+      p_effort: snapshot.effort ?? null,
+      p_nerve: snapshot.nerve ?? null,
+      p_cost_pence: snapshot.costPence ?? null,
+      p_lon: snapshot.lon ?? null,
+      p_lat: snapshot.lat ?? null,
+      p_neighbourhood: snapshot.neighbourhood?.trim() ? snapshot.neighbourhood.trim() : null,
+    });
+    if (error) throw error;
+    if (created?.post?.id !== id) throw new Error('could not confirm the post');
+    result = created as CreatePostResult;
+    return result;
   }
 
-  const { data, error } = await supabase.rpc('create_post', {
-    p_post_id: postId,
-    p_photo_paths: paths,
-    p_template_id: input.templateId ?? null,
-    p_caption: input.caption?.trim() ? input.caption.trim() : null,
-    p_visibility: input.visibility ?? 'public',
-    // Dims zip to paths by position; the RPC pads with NULL when a photo has none.
-    p_photo_widths: input.photos.map((p) => p.width ?? null),
-    p_photo_heights: input.photos.map((p) => p.height ?? null),
-    p_title: input.title?.trim() ? input.title.trim() : null,
-    // Axes ride the additive tail (017); null when the author skipped classifying.
-    p_effort: input.effort ?? null,
-    p_nerve: input.nerve ?? null,
-    p_cost_pence: input.costPence ?? null,
-    // Location (020); null when the author didn't add it or denied permission.
-    p_lon: input.lon ?? null,
-    p_lat: input.lat ?? null,
-    p_neighbourhood: input.neighbourhood?.trim() ? input.neighbourhood.trim() : null,
-  });
-  if (error) throw error;
-  return data as CreatePostResult;
+  return {
+    id,
+    get started() { return snapshot !== null; },
+    get locked() { return commitSent; },
+    submit(input) {
+      // Synchronous guard as well as a disabled button: double taps share one flight.
+      if (pending) return pending;
+      pending = send(input).finally(() => { pending = null; });
+      return pending;
+    },
+    async discard() {
+      disposed = true;
+      if (pending) await pending.catch(() => {});
+      if (!commitSent && attempted.size) {
+        // No post RPC was ever sent, so these attempt-owned keys cannot be referenced by a
+        // committed post. Cleanup is best effort; never mask the original action failure.
+        try { await supabase.storage.from(PHOTOS_BUCKET).remove([...attempted]); } catch { /* offline */ }
+      }
+      prepared.length = 0;
+    },
+  };
+}
+
+/** A draft identity is mandatory: never accidentally generate a new post on a retry. */
+export function createPost(input: CreatePostInput, draft: PostDraft): Promise<CreatePostResult> {
+  return draft.submit(input);
 }

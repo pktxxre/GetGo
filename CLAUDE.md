@@ -86,6 +86,11 @@ a decision recorded above:
   migration. A table without policies is a bug.
 - **Money/XP math lives in Postgres** (RPC or trigger), not the client, so it can't be
   spoofed. The client displays; the DB decides.
+- **Post retries own a draft identity.** Hold one `createPostDraft()` across retries and pass
+  it to `createPost`; never allocate an ID per tap. After any RPC is sent, keep its frozen input
+  and never delete its upload on an uncertain outcome. Photo preparation emits bounded JPEG
+  ArrayBuffers, not raw native Blobs. See `PHOTO_POSTING.md`; `npm run test:posts:db` verifies
+  real concurrent same-ID retries against this workspace's local database.
 - **Copy/voice:** lowercase, playful, blunt-but-kind (see mockups: "what's new",
   "could be cooler", "taking the scenic route!"). Match it in UI strings.
 
