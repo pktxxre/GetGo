@@ -3,6 +3,61 @@
 For the *why* behind decisions, read `CLAUDE.md`, `DESIGN.md`, `SHELL_SPEC.md`, and the
 original `HANDOFF.md`. This file is the running "what do I do next" log — newest update first.
 
+## Update — 2026-12-06: bounded photos, retry-safe posting and conservative cleanup
+
+Owner approved the recommended photo-posting reliability slice. Implemented the client and
+database contract without changing the catalog/feed model. Read `PHOTO_POSTING.md` before
+touching this path.
+
+- **Photo preparation:** contextual Expo ImageManipulator reads decoded dimensions, resizes
+  from the original and emits JPEG ArrayBuffers with long edge ≤1600px and bytes <500,000.
+  Quality/resolution step down until the budget is met; there is no oversized-original fallback.
+  Successful encodes are cached during retries. Added the small `base64-arraybuffer` dependency
+  for the native-compatible Storage byte path; no Expo package upgrade.
+- **One draft = one intent:** compose holds one UUID, frozen input and successful-upload cache.
+  Lost upload acknowledgements retry the same immutable key; a 409 must be verified via Storage
+  metadata. Double taps share one flight. Account identity is checked before work and commit.
+- **Failures:** preparation/upload failures keep the form editable. Editing starts a new intent
+  and best-effort deletes only abandoned uploads for which no post RPC was ever sent. Once any
+  post RPC is sent, errors are treated as uncertain: form stays read-only and retry checks the
+  same intent. Leaving never deletes potentially referenced bytes. Successful navigation is
+  suppressed after unmount. Drafts are in-memory, not crash/reload-persistent; uncertain-commit
+  orphan files and failed offline deletes are deliberately not swept by this change.
+- **Migration 031:** takes a per-post advisory transaction lock before create_post's existing
+  idempotency lookup. Overlapping same-ID callers now both receive the same post, not a unique
+  violation. Original metadata/photo dimensions and append-only XP are retained on replay.
+- **Regression evidence:** Jest **285/285, 45 suites**; pgTAP **260/260, 25 files**; TypeScript
+  clean; fresh web export contains all 10 routes. `npm run test:posts:db` observes a real lock
+  wait between two authenticated same-ID calls and verifies one post, one photo, one XP award.
+  Logs: `.context/photo-{jest,pgtap,race,tsc,export}.log`.
+- **Real browser failure injection:** eight new checks (four each at mobile/desktop), using
+  actual local OTP, Postgres and Storage. Successful requests are allowed to commit before
+  dropping the response. Covers post retry without reupload/double XP, upload ACK recovery,
+  editing/cleanup before commit, and leaving after uncertain commit without breaking the photo.
+  The new auth helper and existing core journey now scope save buttons to the intended quest,
+  not the first offscreen carousel neighbour (a test-selector bug found in the initial run).
+  The full live-Metro run hit a signed-out `/settings` navigation timeout: trace showed local
+  HTML requests taking 18–83 seconds. Added `GETGO_E2E_EXPORT=1 npm run test:e2e` to build fresh
+  production files with the same local-only backend and serve them on loopback. Assertions and
+  backend calls are unchanged; no timeout increase or automatic retry. Final export-mode
+  result: **16/16 passed (1 minute)**; see `.context/photo-e2e-export.log` and
+  `.context/e2e-report`. The interrupted Metro
+  run's timeout is recorded in `.context/photo-e2e-complete.log`, not counted as a green run.
+- **Measured web payload:** deterministic synthetic PNG **16,781,887 bytes → 340,883 bytes**,
+  long edge **900px**, two post RPC attempts but one upload/post and **50 XP**. It intentionally
+  stresses compression with noise, not fake catalog content. Screenshot and measurement copy:
+  `.context/photo-evidence/`; test outputs also include per-layout JSON measurements.
+
+**Delivery:** local commits only. Migration 031 was applied to the workspace's local stack,
+not hosted. No version bump, push, deployment or PR. No new Storage update/delete policies.
+Native modules have mocked unit coverage but **no native-device verification**; large HEIC,
+rotated portraits, native picker/camera, airplane-mode retry and device memory remain QA work.
+
+**Next:** native-device QA is the next reliability gate. The launch catalog remains intentionally
+empty until real completed-quest source posts/photos and metadata are supplied; the validated
+import pipeline is ready. SMTP and the release/version decision from prior entries remain
+separate. Do not invent a catalog or claim browser viewports prove native behavior.
+
 ## Update — 2026-12-05: curated catalog importer (D15), linked to real posts
 
 Owner said “keep building”, then explicitly chose **link curated quests to real completed-quest

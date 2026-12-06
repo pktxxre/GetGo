@@ -29,6 +29,16 @@ normal development server on 8081 is unaffected. It runs Chromium serially at mo
 npm run test:e2e -- --project=mobile-web
 ```
 
+To verify a fresh production export instead of Metro's development/SSR server:
+
+```sh
+GETGO_E2E_EXPORT=1 npm run test:e2e
+```
+
+Playwright exports the current source to `.context/e2e-web` with the same local-only backend
+environment, then serves those files on loopback port 8082. It never reuses an older export.
+This mode avoids live Metro rendering delays; assertions and backend calls are unchanged.
+
 ## What is checked
 
 - Browse a quest → save → email OTP → invalid-code recovery → first-time handle claim → save
@@ -42,6 +52,16 @@ npm run test:e2e -- --project=mobile-web
   beyond the initial neighbours.
 - A downward mouse drag dismisses the quest sheet when it is at its top.
 - Web tabs expose their selected state to assistive technology.
+- A noisy PNG larger than 12MB is actually encoded/uploaded as a JPEG below 500KB and no more
+  than 1600px on its long edge. Stored dimensions and request bytes are checked.
+- Dropping the response **after** a successful post commit preserves a read-only draft;
+  retry reuses the ID and upload, leaving one post and one XP award.
+- Dropping an upload acknowledgement retries the same immutable file key. Editing that
+  upload-only failure instead creates a new intent and removes the old unused upload.
+- Leaving after a lost post response retains the committed photo, verified by loading it.
+
+Response-loss scenarios call through to the real backend before aborting the browser reply;
+they do not stub a successful API result. See `PHOTO_POSTING.md` for the retry/cleanup contract.
 
 Each test creates unique accounts, templates and posts. Teardown removes only that test's
 rows and uploaded objects; it never resets the database or edits existing seed data. Privileged

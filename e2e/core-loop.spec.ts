@@ -9,7 +9,8 @@ test('browse → OTP onboarding → save → saved log → upload and post', asy
   await page.getByRole('button', { name: quest.caption, exact: true }).first().click();
   await expect(page).toHaveURL(new RegExp(`/quest/${quest.id}`));
   await expect(page.getByText(quest.title, { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'save it', exact: true }).first().click();
+  const questBody = page.getByText(quest.title, { exact: true }).locator('..');
+  await questBody.getByRole('button', { name: 'save it', exact: true }).click();
   await expect(page.getByText('save it to your log', { exact: true })).toBeVisible();
   await page.getByRole('textbox', { name: 'your email' }).fill(scenario.email);
   await page.getByRole('button', { name: 'send me a code' }).click();
@@ -35,7 +36,7 @@ test('browse → OTP onboarding → save → saved log → upload and post', asy
   await expect(page.getByRole('textbox', { name: 'your handle' })).toBeVisible();
   await page.getByRole('textbox', { name: 'your handle' }).fill(scenario.handle);
   await page.getByRole('button', { name: 'claim it' }).click();
-  await expect(page.getByRole('button', { name: 'save it', exact: true }).first()).toHaveText('saved');
+  await expect(questBody.getByRole('button', { name: 'save it', exact: true })).toHaveText('saved');
   expect(localSql(`select count(*) from public.saves s join auth.users u on u.id=s.user_id
     where u.email=${quote(scenario.email)} and s.template_id=${quote(quest.templateId)};`)).toBe('1');
 
@@ -48,7 +49,7 @@ test('browse → OTP onboarding → save → saved log → upload and post', asy
   await expect(page.getByText(`@${scenario.handle}`, { exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'saved', exact: true }).click();
   await page.getByRole('button', { name: quest.title, exact: true }).click();
-  await expect(page.getByRole('button', { name: 'save it', exact: true }).first()).toHaveText('saved');
+  await expect(questBody.getByRole('button', { name: 'save it', exact: true })).toHaveText('saved');
   await page.getByRole('button', { name: 'go back', exact: true }).first().click();
   await page.getByRole('button', { name: 'go back', exact: true }).click();
   await page.getByRole('tab', { name: 'post', exact: true }).click();

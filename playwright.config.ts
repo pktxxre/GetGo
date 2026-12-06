@@ -34,7 +34,9 @@ export default defineConfig({
     { name: 'desktop-web', use: { viewport: { width: 1280, height: 800 } } },
   ],
   webServer: {
-    command: 'npx expo start --web --port 8082',
+    command: process.env.GETGO_E2E_EXPORT === '1'
+      ? 'npx expo export --platform web --output-dir .context/e2e-web && node e2e/serve-export.mjs'
+      : 'npx expo start --web --port 8082',
     url: 'http://127.0.0.1:8082',
     reuseExistingServer: false,
     timeout: 120_000,
