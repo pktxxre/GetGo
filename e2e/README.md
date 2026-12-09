@@ -61,6 +61,10 @@ This mode avoids live Metro rendering delays; assertions and backend calls are u
 - Dropping an upload acknowledgement retries the same immutable file key. Editing that
   upload-only failure instead creates a new intent and removes the old unused upload.
 - Leaving after a lost post response retains the committed photo, verified by loading it.
+- Reloading compose after a lost committed response, or a request dropped before it reaches
+  Postgres, restores the same private submission. Checking reuses its exact ID and uploaded
+  photo without the original picker blob, leaves one post/photo and 50 XP, then clears the
+  reminder. Both cases run at mobile and desktop sizes.
 
 Response-loss scenarios call through to the real backend before aborting the browser reply;
 they do not stub a successful API result. See `PHOTO_POSTING.md` for the retry/cleanup contract.

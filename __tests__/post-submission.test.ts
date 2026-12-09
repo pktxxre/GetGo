@@ -10,11 +10,19 @@ jest.mock('../lib/supabase', () => ({ supabase: {
   storage: { from: () => ({ upload: mockUpload, info: mockInfo, remove: mockRemove }) },
 } }));
 jest.mock('../lib/preparePhoto', () => ({ preparePhoto: (...args: any[]) => mockPrepare(...args) }));
-import { createPost, createPostDraft } from '../lib/posts';
+import { createPost, createPostDraft, recoverPost } from '../lib/posts';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { loadPendingPosts } from '../lib/postRecovery';
+const storageSet = jest.mocked(AsyncStorage.setItem).getMockImplementation()!;
+const storageRemove = jest.mocked(AsyncStorage.removeItem).getMockImplementation()!;
 
 const input = () => ({ photos: [{ uri: 'file:///original.png', width: 4000, height: 3000 }], title: 'quiet corner' });
-beforeEach(() => {
-  jest.resetAllMocks();
+beforeEach(async () => {
+  [mockUser, mockRpc, mockUpload, mockInfo, mockRemove, mockPrepare].forEach((mock) => mock.mockReset());
+  jest.clearAllMocks();
+  jest.mocked(AsyncStorage.setItem).mockImplementation(storageSet);
+  jest.mocked(AsyncStorage.removeItem).mockImplementation(storageRemove);
+  await AsyncStorage.clear();
   mockUser.mockResolvedValue({ data: { user: { id: 'u1' } }, error: null });
   mockPrepare.mockResolvedValue({ bytes: new ArrayBuffer(400), width: 1600, height: 1200 });
   mockUpload.mockResolvedValue({ error: null });
@@ -174,4 +182,102 @@ it('a confirmed success is returned without creating the post again', async () =
   expect(await createPost(input(), draft)).toBe(first);
   expect(mockRpc).toHaveBeenCalledTimes(1);
   expect(mockUpload).toHaveBeenCalledTimes(1);
+});
+
+it('journals the exact request before the RPC, without local photo data or credentials', async () => {
+  const draft = createPostDraft();
+  mockRpc.mockImplementationOnce(async (_name, request) => {
+    const records = await loadPendingPosts('u1');
+    expect(records).toHaveLength(1);
+    expect(records[0].request).toEqual(request);
+    expect(JSON.stringify(records)).not.toMatch(/file:|original.png|bytes|token/);
+    return { data: { post: { id: draft.id } }, error: null };
+  });
+  await createPost(input(), draft);
+  expect(await loadPendingPosts('u1')).toEqual([]);
+});
+
+it('recovers a lost response from disk after discarding the in-memory draft, without upload or encoding', async () => {
+  const draft = createPostDraft();
+  mockRpc.mockRejectedValueOnce(new Error('lost response'));
+  await expect(createPost(input(), draft)).rejects.toThrow();
+  await draft.discard();
+  const [record] = await loadPendingPosts('u1');
+  expect(record.request.p_post_id).toBe(draft.id);
+  expect((await recoverPost(record)).post.id).toBe(draft.id);
+  expect(mockRpc.mock.calls[0][1]).toEqual(mockRpc.mock.calls[1][1]);
+  expect(mockUpload).toHaveBeenCalledTimes(1);
+  expect(mockPrepare).toHaveBeenCalledTimes(1);
+  expect(mockRemove).not.toHaveBeenCalled();
+  expect(await loadPendingPosts('u1')).toEqual([]);
+});
+
+it('does not send a post request when the recovery record cannot be saved', async () => {
+  const write = jest.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('disk full'));
+  const draft = createPostDraft();
+  await expect(createPost(input(), draft)).rejects.toThrow('disk full');
+  expect(mockRpc).not.toHaveBeenCalled();
+  expect(draft.locked).toBe(false);
+  await draft.discard();
+  expect(mockRemove).toHaveBeenCalledTimes(1);
+  write.mockRestore();
+});
+
+it('cancels safely when leaving during the journal write', async () => {
+  const original = jest.mocked(AsyncStorage.setItem).getMockImplementation()!;
+  let finish!: () => void;
+  let entered!: () => void;
+  const writing = new Promise<void>((resolve) => { entered = resolve; });
+  const write = jest.spyOn(AsyncStorage, 'setItem').mockImplementationOnce(async (...args) => {
+    await new Promise<void>((resolve) => { finish = resolve; entered(); });
+    return original(...args);
+  });
+  const draft = createPostDraft();
+  const sending = createPost(input(), draft);
+  await writing;
+  const discard = draft.discard();
+  finish();
+  await expect(sending).rejects.toThrow('discarded');
+  await discard;
+  expect(mockRpc).not.toHaveBeenCalled();
+  expect(await loadPendingPosts('u1')).toEqual([]);
+  expect(mockRemove).toHaveBeenCalledTimes(1);
+  write.mockRestore();
+});
+
+it('retains bytes if an abandoned pre-commit journal cannot be removed', async () => {
+  const draft = createPostDraft();
+  // First two checks pass; signing out while the journal is written prevents the commit.
+  mockUser.mockResolvedValueOnce({ data: { user: { id: 'u1' } } })
+    .mockResolvedValueOnce({ data: { user: { id: 'u1' } } })
+    .mockResolvedValueOnce({ data: { user: null } });
+  await expect(createPost(input(), draft)).rejects.toThrow('account changed');
+  const remove = jest.spyOn(AsyncStorage, 'removeItem').mockRejectedValueOnce(new Error('disk'));
+  await draft.discard();
+  expect(mockRemove).not.toHaveBeenCalled();
+  expect(await loadPendingPosts('u1')).toHaveLength(1);
+  remove.mockRestore();
+});
+
+it('returns a confirmed success even when removing its reminder fails', async () => {
+  const remove = jest.spyOn(AsyncStorage, 'removeItem').mockRejectedValueOnce(new Error('disk'));
+  const draft = createPostDraft();
+  expect((await createPost(input(), draft)).post.id).toBe(draft.id);
+  expect(await loadPendingPosts('u1')).toHaveLength(1);
+  remove.mockRestore();
+  jest.mocked(AsyncStorage.removeItem).mockImplementation(storageRemove);
+  const [record] = await loadPendingPosts('u1');
+  await recoverPost(record);
+  expect(await loadPendingPosts('u1')).toEqual([]);
+});
+
+it('cannot replay a persisted attempt under a different account', async () => {
+  const draft = createPostDraft();
+  mockRpc.mockRejectedValueOnce(new Error('lost response'));
+  await expect(createPost(input(), draft)).rejects.toThrow();
+  const [record] = await loadPendingPosts('u1');
+  mockUser.mockResolvedValue({ data: { user: { id: 'u2' } } });
+  await expect(recoverPost(record)).rejects.toThrow('another account');
+  expect(mockRpc).toHaveBeenCalledTimes(1);
+  expect(await loadPendingPosts('u1')).toHaveLength(1);
 });

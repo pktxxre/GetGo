@@ -91,6 +91,9 @@ a decision recorded above:
   and never delete its upload on an uncertain outcome. Photo preparation emits bounded JPEG
   ArrayBuffers, not raw native Blobs. See `PHOTO_POSTING.md`; `npm run test:posts:db` verifies
   real concurrent same-ID retries against this workspace's local database.
+  Before sending the RPC, persist its exact request with `keepPendingPost`; recovery must replay
+  that same ID and uploaded paths, never generate a fresh intent or re-encode a picker URI.
+  Forgetting a local reminder must never delete a potentially committed post's photo.
 - **Copy/voice:** lowercase, playful, blunt-but-kind (see mockups: "what's new",
   "could be cooler", "taking the scenic route!"). Match it in UI strings.
 

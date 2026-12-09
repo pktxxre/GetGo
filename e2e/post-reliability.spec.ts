@@ -121,3 +121,51 @@ test('leaving after a lost commit response never deletes the committed post phot
   await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
   expect(localSql(`select count(*) from storage.objects where bucket_id='photos' and name like '%/${postId}/%';`)).toBe('1');
 });
+
+for (const committed of [true, false]) {
+  test(`reopening compose recovers the same ${committed ? 'committed' : 'not-yet-committed'} request without the local photo`, async ({ page, request, scenario }, info) => {
+    await signInThroughSave(page, request, scenario);
+    const ids: string[] = [];
+    let uploads = 0;
+    page.on('request', (req) => {
+      if (req.method() === 'POST' && req.url().includes('/storage/v1/object/photos/')) uploads++;
+    });
+    await page.route('**/rest/v1/rpc/create_post', async (route) => {
+      ids.push(route.request().postDataJSON().p_post_id);
+      if (ids.length === 1) {
+        if (committed) expect((await route.fetch()).ok()).toBe(true);
+        await route.abort('failed');
+      } else await route.continue();
+    });
+    await compose(page);
+    await page.getByRole('button', { name: 'PRIVATE', exact: true }).click();
+    await page.getByRole('button', { name: 'post it', exact: true }).click();
+    await expect(page.getByText('your post may have gone through. try again to check — your draft is kept.')).toBeVisible();
+    expect(countPosts(scenario.email)).toBe(committed ? '1' : '0');
+    // A real document reload destroys the draft, prepared bytes and picker blob URL.
+    await page.reload();
+    const recovery = page.getByRole('region', { name: 'kept post recovery' });
+    await expect(recovery.getByText('pick up where you left off')).toBeVisible();
+    await expect(recovery.getByText('KEPT POST · PRIVATE', { exact: true })).toBeVisible();
+    await expect(recovery.getByText('one photo, one post, even when the response gets lost.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'choose a photo', exact: true })).toHaveCount(0);
+    if (committed && info.project.name === 'mobile-web') {
+      await page.screenshot({ path: '.context/post-recovery-mobile.png', fullPage: true });
+    }
+    await page.getByRole('button', { name: 'check post', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/quest/${ids[0]}$`));
+    expect(ids).toEqual([ids[0], ids[0]]);
+    expect(uploads).toBe(1);
+    expect(countPosts(scenario.email)).toBe('1');
+    const persisted = JSON.parse(localSql(`select jsonb_build_object('xp',
+      (select sum(delta) from public.xp_ledger where user_id=p.user_id),
+      'photos',(select count(*) from public.post_photos where post_id=p.id),
+      'visibility',p.visibility,'caption',p.caption) from public.posts p where id=${quote(ids[0])};`));
+    expect(persisted).toEqual({ xp: 50, photos: 1, visibility: 'private', caption: 'one photo, one post, even when the response gets lost.' });
+    const image = page.locator(`img[src*="${ids[0]}"]`).first();
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    await page.goto('/compose');
+    await expect(page.getByRole('button', { name: 'choose a photo', exact: true })).toBeVisible();
+    await expect(page.getByText('pick up where you left off')).toHaveCount(0);
+  });
+}

@@ -55,10 +55,15 @@ async function attachPhotoAndPost() {
   await waitFor(() => expect(mockCreatePost).toHaveBeenCalled());
 }
 
+async function renderCompose() {
+  render(<Compose />);
+  await screen.findByLabelText('caption'); // session + local recovery check finish first
+}
+
 describe('Compose', () => {
   it('a fresh post sends the typed quest name and no template', async () => {
     mockParams = {};
-    render(<Compose />);
+    await renderCompose();
     fireEvent.changeText(screen.getByLabelText('quest name'), 'swim the ponds at dawn');
     await attachPhotoAndPost();
 
@@ -71,7 +76,7 @@ describe('Compose', () => {
 
   it("a fresh post sends the author's classification (016), and leaves unset axes null", async () => {
     mockParams = {};
-    render(<Compose />);
+    await renderCompose();
     fireEvent.press(screen.getByLabelText('effort high')); // effort → 3
     fireEvent.press(screen.getByLabelText('nerve low')); // nerve → 1
     fireEvent.changeText(screen.getByLabelText('cost in pounds'), '4.50');
@@ -85,7 +90,7 @@ describe('Compose', () => {
 
   it('a fresh post attaches captured location when the author adds it (019)', async () => {
     mockParams = {};
-    render(<Compose />);
+    await renderCompose();
     fireEvent.press(screen.getByLabelText('add location'));
     await screen.findByText('SHOREDITCH'); // the captured neighbourhood shows in the WHERE row
     await attachPhotoAndPost();
@@ -98,7 +103,7 @@ describe('Compose', () => {
 
   it('a fresh post with no location added sends null location', async () => {
     mockParams = {};
-    render(<Compose />);
+    await renderCompose();
     await attachPhotoAndPost();
 
     const arg = mockCreatePost.mock.calls[0][0];
@@ -109,7 +114,7 @@ describe('Compose', () => {
 
   it('a redo classifies nothing — the quest already has its axes', async () => {
     mockParams = { templateId: 't7', questTitle: 'night market crawl' };
-    render(<Compose />);
+    await renderCompose();
 
     // no classify UI in redo mode (axes and location both come from the template)
     expect(screen.queryByLabelText('effort high')).toBeNull();
@@ -125,9 +130,9 @@ describe('Compose', () => {
     expect(arg.lat).toBeNull();
   });
 
-  it('shows the content-policy agreement and links to the guidelines (Guideline 1.2)', () => {
+  it('shows the content-policy agreement and links to the guidelines (Guideline 1.2)', async () => {
     mockParams = {};
-    render(<Compose />);
+    await renderCompose();
     expect(screen.getByText(/zero tolerance for objectionable content/)).toBeTruthy();
     fireEvent.press(screen.getByText('community guidelines'));
     expect(mockPush).toHaveBeenCalledWith('/guidelines');
@@ -135,7 +140,7 @@ describe('Compose', () => {
 
   it('a redo carries the template and drops the name (the template already names it)', async () => {
     mockParams = { templateId: 't7', questTitle: 'night market crawl' };
-    render(<Compose />);
+    await renderCompose();
 
     expect(screen.getByText('you did this too')).toBeTruthy();
     expect(screen.getByText('night market crawl')).toBeTruthy();

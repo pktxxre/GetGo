@@ -21,18 +21,46 @@ Encoding uses the installed contextual
 The picker preview remains local; bitmap refs and generated web blob URLs are released.
 Native encoder cache files remain OS-managed.
 
+## Reopening after a lost response
+
+Once all photo uploads are acknowledged, `lib/postRecovery.ts` writes a versioned,
+account- and backend-scoped AsyncStorage record **before** any `create_post` request. It
+contains the original post UUID, normalized RPC arguments, uploaded paths/dimensions and a
+timestamp. No picker URI, photo bytes or credentials are stored. Each record is bounded to
+16 KiB and validated before replay; separate per-post keys avoid cross-tab list overwrites.
+A write failure prevents the post RPC. The account is checked again after that write.
+
+On compose entry, `PostRecoveryGate` waits for session restoration and reads that account's
+kept attempts, oldest first. **check post** replays the exact request, without preparing or
+uploading a photo again. The server either confirms the existing post or completes the original
+submission; migration 031's idempotency/lock preserves one post and one XP award. Checking is
+an explicit action, never an automatic background publication. The gate checks the account on
+entry, not during a stranger's in-progress OTP/handle flow, which must retain its composed form.
+Private text is immediately hidden on account change and stale responses cannot navigate.
+
+A confirmed response clears the reminder. If local removal fails, the confirmed result still
+opens normally; checking the retained reminder later is safe. **forget this attempt** requires
+an inline second action and deletes only its local record, never a possibly published post or
+upload. A damaged/unreadable store fails closed with retry and an explicit account-scoped
+clear-reminders escape. Signing out alone retains reminders (hidden from other accounts);
+account deletion attempts to clear its records before dropping the session. Clearing browser/
+app data also removes them. This is local recovery, not a cross-device draft service.
+
 ## Failure states
 
 | State | Retry | Edit / leave |
 | --- | --- | --- |
 | Preparation or upload failed; no post RPC sent | Same ID, cached bytes and successful uploads | Editing starts a new intent; discard removes this attempt's unused upload keys, best effort |
 | Upload committed but its response was lost | Retry the same immutable key; a 409 requires matching Storage size and JPEG content type | No post RPC was sent, so the abandoned key is safe to remove |
+| Recovery-record write failed; no post RPC sent | Retry the same intent; no post has been requested | Remove the reminder before unused uploads; if local removal fails, preserve those bytes too |
 | Any post RPC sent; response failed or could not be confirmed | Same ID and frozen input; server returns the existing post if it committed | Form is read-only. Leaving **never** removes the upload: a committed post may reference it |
 | Confirmed success | Cached result, no second RPC | Navigate to the posted quest; retain its photo |
 
 The uncertain-outcome message explains that the post may have gone through and invites a
-retry. Draft retention is **in memory while the composer is mounted**, not crash/reload
-recovery. Cleanup is deliberately conservative: offline deletes may fail, and files from an
+retry. **Unsubmitted forms, picker photos and upload-stage retries remain in memory only**;
+the durable record begins after acknowledged uploads, immediately before the post RPC. A
+reload before that point does not restore the unfinished form. Cleanup is deliberately
+conservative: offline deletes may fail, and files from an
 uncertain commit are retained rather than risk breaking a real post. No storage UPDATE policy
 or remote orphan-sweeper was added. A server rejection also keeps the submission locked;
 the client does not infer non-commit from an arbitrary error response.
@@ -57,6 +85,9 @@ one photo and one XP award. It neither resets local data nor contacts the hosted
 
 The browser suite uses real local Auth, Postgres and Storage. It drops successful upload and
 post responses, retries, edits an upload-only failure, and leaves after an uncertain commit.
+It also reloads the actual document after both a lost committed response and a request dropped
+before reaching Postgres. Both replay the same ID, preserve private visibility/text, use one
+upload, and persist exactly one photo/post and 50 XP; the next compose entry is clean.
 A deterministic noisy PNG larger than 12MB exercises the actual encoder and upload limits at
 mobile and desktop sizes. Reports and measurements live under `.context/`; see
 [the browser runbook](e2e/README.md).

@@ -78,6 +78,17 @@ export default function PrivacyScreen() {
       </View>
 
       <View style={styles.section}>
+        <Text style={styles.sectionLabel}>KEPT POST ATTEMPTS</Text>
+        <Text style={styles.body}>
+          before sending a post, we keep its text, chosen location and uploaded photo paths on
+          this device so you can check or finish it after reopening the app. no extra photo copy
+          is kept in that reminder. it’s shown only when you’re signed into the same account.
+          checking a successful post clears the reminder; you can also forget it in the post
+          screen. signing out alone doesn’t clear it. clearing this app’s data clears it too.
+        </Text>
+      </View>
+
+      <View style={styles.section}>
         <Text style={styles.sectionLabel}>DELETING YOUR ACCOUNT</Text>
         <Text style={styles.body}>
           settings → <Text style={styles.emph}>delete account</Text>, in the app, no email required.

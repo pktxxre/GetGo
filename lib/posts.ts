@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { PHOTOS_BUCKET } from './photos';
 import type { PreparedPhoto } from './preparePhoto';
+import { forgetPendingPost, keepPendingPost, type PendingPost, type PostCommit } from './postRecovery';
 
 /**
  * Post creation (T13-post) — the create side of the loop. A signed-in user photographs a
@@ -113,6 +114,23 @@ export type PostDraft = {
   discard: () => Promise<void>;
 };
 
+async function confirmPost(record: PendingPost): Promise<CreatePostResult> {
+  const { data, error } = await supabase.rpc('create_post', record.request);
+  if (error) throw error;
+  if (data?.post?.id !== record.request.p_post_id) throw new Error('could not confirm the post');
+  // A failed local cleanup must not turn a known success into an uncertain outcome. The
+  // reminder can safely be checked again: create_post returns the same post without new XP.
+  try { await forgetPendingPost(record.owner, record.request.p_post_id); } catch { /* retained reminder */ }
+  return data as CreatePostResult;
+}
+
+/** Reuses uploaded paths and the original request; never reopens/re-encodes a picker file. */
+export async function recoverPost(record: PendingPost): Promise<CreatePostResult> {
+  const { data, error } = await supabase.auth.getUser();
+  if (error || data?.user?.id !== record.owner) throw new Error('this attempt belongs to another account');
+  return confirmPost(record);
+}
+
 /**
  * One immutable submission identity, held by compose across retries. Successful uploads are
  * retained; a lost upload acknowledgement is reconciled at the same immutable object key.
@@ -125,6 +143,7 @@ export function createPostDraft(): PostDraft {
   let pending: Promise<CreatePostResult> | null = null;
   let disposed = false;
   let commitSent = false;
+  let journalPossible = false;
   let result: CreatePostResult | null = null;
   const prepared: PreparedPhoto[] = [];
   const uploaded = new Set<number>();
@@ -172,8 +191,7 @@ export function createPostDraft(): PostDraft {
     const current = await supabase.auth.getUser();
     active();
     if (current.error || current.data?.user?.id !== owner) throw new Error('account changed before posting');
-    commitSent = true;
-    const { data: created, error } = await supabase.rpc('create_post', {
+    const request: PostCommit = {
       p_post_id: id,
       p_photo_paths: paths,
       p_template_id: snapshot.templateId ?? null,
@@ -188,10 +206,16 @@ export function createPostDraft(): PostDraft {
       p_lon: snapshot.lon ?? null,
       p_lat: snapshot.lat ?? null,
       p_neighbourhood: snapshot.neighbourhood?.trim() ? snapshot.neighbourhood.trim() : null,
-    });
-    if (error) throw error;
-    if (created?.post?.id !== id) throw new Error('could not confirm the post');
-    result = created as CreatePostResult;
+    };
+    const record: PendingPost = { version: 1, owner: uid, savedAt: Date.now(), request };
+    journalPossible = true; // Even a failed storage acknowledgement may have written the key.
+    await keepPendingPost(record);
+    active();
+    const finalUser = await supabase.auth.getUser();
+    active();
+    if (finalUser.error || finalUser.data?.user?.id !== owner) throw new Error('account changed before posting');
+    commitSent = true;
+    result = await confirmPost(record);
     return result;
   }
 
@@ -208,7 +232,13 @@ export function createPostDraft(): PostDraft {
     async discard() {
       disposed = true;
       if (pending) await pending.catch(() => {});
-      if (!commitSent && attempted.size) {
+      let safeToDelete = !commitSent;
+      if (safeToDelete && journalPossible && owner) {
+        // A recovery record must never outlive bytes we remove. If local cleanup fails,
+        // retain both rather than let a later explicit recovery publish a broken photo.
+        try { await forgetPendingPost(owner, id); } catch { safeToDelete = false; }
+      }
+      if (safeToDelete && attempted.size) {
         // No post RPC was ever sent, so these attempt-owned keys cannot be referenced by a
         // committed post. Cleanup is best effort; never mask the original action failure.
         try { await supabase.storage.from(PHOTOS_BUCKET).remove([...attempted]); } catch { /* offline */ }

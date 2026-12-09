@@ -90,6 +90,11 @@ Use the real iOS library picker, not injected `PhotoInput` values:
    one photo and one XP award per successful intent.
 5. Repeat for the large PNG; test retry and abandonment with interrupted networking on real
    hardware before release. See `PHOTO_POSTING.md` for conservative cleanup semantics.
+6. After a post request loses its response, terminate/relaunch the app and enter `post` while
+   signed into the same account. The kept-attempt screen must show the original text/privacy;
+   **check post** must reuse its ID/upload and persist one post/photo/XP award. Also test a
+   request interrupted before commit. This durable-recovery feature was added 2026-12-09;
+   its browser reload checks passed, but the native pass below predates it.
 
 Keyboard handling uses the standard
 [KeyboardAvoidingView](https://reactnative.dev/docs/keyboardavoidingview) and

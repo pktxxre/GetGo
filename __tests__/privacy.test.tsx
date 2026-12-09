@@ -36,6 +36,12 @@ describe('PrivacyScreen', () => {
     expect(screen.getByText(/settings →/)).toBeTruthy();
   });
 
+  it('explains account-scoped local post recovery and its retention on sign-out', () => {
+    render(<PrivacyScreen />);
+    expect(screen.getByText(/before sending a post, we keep its text/)).toBeTruthy();
+    expect(screen.getByText(/signing out alone doesn’t clear it/)).toBeTruthy();
+  });
+
   it('publishes a contact that opens mail when tapped', () => {
     render(<PrivacyScreen />);
     fireEvent.press(screen.getByText('hello@getgo.app'));

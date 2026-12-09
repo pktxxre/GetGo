@@ -11,6 +11,7 @@ import { captureLocation, type CapturedLocation } from '../lib/location';
 import { BackLink } from '../components/shell/BackLink';
 import { GradedImage } from '../components/GradedImage';
 import { AuthSheet } from '../components/auth/AuthSheet';
+import { PostRecoveryGate } from '../components/compose/PostRecoveryGate';
 
 /**
  * Compose — the create side of the loop (T13-post). A signed-in user photographs a sidequest
@@ -29,6 +30,10 @@ import { AuthSheet } from '../components/auth/AuthSheet';
  * of asking, and pass the templateId so create_post stamps the next ordinal and rarity climbs.
  */
 export default function Compose() {
+  return <PostRecoveryGate><ComposeForm /></PostRecoveryGate>;
+}
+
+function ComposeForm() {
   const { session } = useSession();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ templateId?: string; questTitle?: string }>();

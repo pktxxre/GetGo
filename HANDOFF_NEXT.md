@@ -3,6 +3,48 @@
 For the *why* behind decisions, read `CLAUDE.md`, `DESIGN.md`, `SHELL_SPEC.md`, and the
 original `HANDOFF.md`. This file is the running "what do I do next" log — newest update first.
 
+## Update — 2026-12-09: recover a submitted post after reopening compose
+
+Owner said “lets keep building.” Added durable **submission recovery**, not full unfinished
+photo-draft autosave. The previous retry-safe identity vanished on unmount/reload; now an
+account/backend-scoped AsyncStorage record is required before sending `create_post`.
+
+- `lib/postRecovery.ts` stores the exact normalized RPC request, UUID, uploaded photo paths/
+  dimensions and timestamp. Versioned, validated, ≤16 KiB, independent per-post keys. No local
+  picker URI, encoded bytes, session or token. Storage-write failure prevents the post RPC.
+- `lib/posts.ts` retains the record on uncertain outcomes. `recoverPost` checks the signed-in
+  owner and replays the original request without preparing/uploading another image. Confirmed
+  success clears the reminder; a local cleanup error cannot turn success into posting failure.
+  Leaving during the journal write cancels before commit. Unused bytes are only removed after
+  their journal is removed; if that local removal fails, preserve the bytes too.
+- `PostRecoveryGate` checks the restored account on compose entry. The new **pick up where you
+  left off** screen shows the frozen text/visibility, with **check post** and a two-action
+  **forget this attempt** escape. Forgetting only removes the reminder, never a post or photo.
+  Multiple reminders are shown oldest-first; corrupt/unavailable storage fails closed with
+  retry and an explicit account-scoped clear escape. Account changes immediately hide private
+  text and old responses cannot navigate. A stranger's ongoing OTP/handle flow keeps its form
+  mounted; reminders are checked on entry, not halfway through that sign-in flow.
+- Privacy copy now explains this local retention, including that signing out alone doesn't
+  erase it. Account deletion best-effort clears that account's reminders before sign-out.
+- **Verified:** Jest **316/316 / 48 suites**, TypeScript clean; freshly exported production-web
+  checks **22/22**, mobile + desktop. New cases actually reload after (1) a committed response
+  was dropped, and (2) the request was dropped before reaching Postgres. They verify the same
+  request ID, original private visibility/text, one upload/photo/post, 50 XP and a clean next
+  compose entry. Initial committed-case assertion matched hidden feed captions as well as the
+  recovery screen; scoped it to the named recovery region, then reran all browser checks.
+- Logs: `.context/post-recovery-{jest-verified,tsc,e2e-verified}.log`; inspected screenshot:
+  `.context/post-recovery-mobile.png`. Browser-owned fixture rows and uploaded objects cleaned
+  by the runner. Existing local Colima/Supabase stack restored without reset; left running.
+
+**Limits / next:** unfinished form/picker data and upload-stage failures are still in-memory;
+the journal starts after acknowledged uploads. Local recovery is not cross-device sync and
+can be lost when app/browser data is cleared. No automatic background publication. Native
+process-restart recovery and physical camera/airplane-mode/Android/performance QA remain
+release checks; the 2026-12-06 native evidence predates this feature. No dependency, schema,
+hosted write, catalog change, version bump, push or deployment. Existing 031 supplies the
+idempotent RPC contract; pgTAP was not rerun because no SQL/RLS changed. Real launch-catalog
+source posts/photos and hosted SMTP remain owner/service-dependent.
+
 ## Update — 2026-12-06: native simulator QA, two found fixes, repeatable touch regression
 
 Owner said “keep working on what is next.” Xcode/runtime were available, so completed the
