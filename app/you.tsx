@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   NativeScrollEvent,
@@ -10,7 +10,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, layout, space, type } from '../theme/tokens';
 import { useSession } from '../lib/auth';
@@ -68,6 +68,15 @@ export default function YouScreen() {
   const quests = useUserPosts(uid);
   // Saved loads lazily — only once you actually reach the saved tab (mirrors nearby).
   const saved = useSavedQuests(uid, active === SAVED_INDEX);
+  const firstFocus = useRef<{ uid: string | undefined } | null>(null);
+  const savedLoaded = useRef(false);
+  savedLoaded.current = saved.status !== 'idle';
+  useFocusEffect(useCallback(() => {
+    if (!firstFocus.current || firstFocus.current.uid !== uid) { firstFocus.current = { uid }; return; }
+    if (!uid) return;
+    void quests.refresh();
+    if (savedLoaded.current) void saved.refresh();
+  }, [uid, quests.refresh, saved.refresh]));
 
   // Title with your handle. Prefer a direct lookup (covers the empty-log case), fall back to a
   // fetched post's author.

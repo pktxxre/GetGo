@@ -5,6 +5,7 @@ let mockInitializing = false;
 const mockHandle = jest.fn();
 const mockReplace = jest.fn();
 jest.mock('expo-router', () => ({
+  useFocusEffect: () => {},
   router: { replace: (...args: any[]) => mockReplace(...args), push: jest.fn() },
   useRouter: () => ({ replace: mockReplace, canGoBack: () => false }),
 }));

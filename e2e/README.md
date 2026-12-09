@@ -61,6 +61,9 @@ This mode avoids live Metro rendering delays; assertions and backend calls are u
 - Dropping an upload acknowledgement retries the same immutable file key. Editing that
   upload-only failure instead creates a new intent and removes the old unused upload.
 - Leaving after a lost post response retains the committed photo, verified by loading it.
+- Author-only removal of a public/private completion: cancel the confirmation, remove it,
+  drop the successful reply, retry the same ID, and return to an empty log. Owner/anonymous
+  deep links become not-found; database checks preserve the completion count, ordinals and XP.
 - Reloading compose after a lost committed response, or a request dropped before it reaches
   Postgres, restores the same private submission. Checking reuses its exact ID and uploaded
   photo without the original picker blob, leaves one post/photo and 50 XP, then clears the

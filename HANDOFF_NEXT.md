@@ -3,6 +3,41 @@
 For the *why* behind decisions, read `CLAUDE.md`, `DESIGN.md`, `SHELL_SPEC.md`, and the
 original `HANDOFF.md`. This file is the running "what do I do next" log — newest update first.
 
+## Update — 2026-12-09: author-only post removal + fresh, account-scoped logs
+
+Owner said “keep building.” The privacy page referred to deleting an individual post, but no
+app action existed. Added the missing owner management path, preserving the intentional
+soft-deletion/history model. Read `POST_REMOVAL.md` for contract, retention and evidence.
+
+- **Migration 032 / `delete_post(uuid)`**: authenticated author only; tombstoned accounts
+  denied even with lingering claims. Row-lock + coalesced timestamp makes lost-response
+  retries idempotent. Public/private posts disappear through existing RLS; no new client
+  write policy/grant. Missing and other-owner IDs give the same denial. Rows, counts,
+  ordinals, templates, ratings, saves and XP remain. Old create retries cannot resurrect it.
+- **Quest detail**: owner-only **remove this post**, inline explanation/confirmation,
+  **keep it**, duplicate-tap guard and inline uncertain-outcome retry. Success opens `/you`;
+  late responses after leaving/sign-out do not navigate. Confirmed removal best-effort
+  clears a matching local creation reminder.
+- **Honest media retention**: removal hides the post; public bucket bytes are not deleted
+  and shared photo links may continue working. Confirmation/privacy copy discloses this;
+  support is reachable from the confirmation. No claim of complete media erasure.
+- **Log refresh**: `/you` quietly refreshes quests + already-loaded saves on focus, skipping
+  the initial per-account focus. `usePostList` shares the account-scoped loader for posts and
+  lazy saves: failed background refresh keeps ready content; old requests cannot restore a
+  removed tile; account changes immediately hide previous private rows and reset lazy saves.
+- **Verified**: Jest **336/336 / 51 suites**, TypeScript clean; pgTAP **287/287 / 26 files**;
+  fresh production-web browser suite **26/26**, mobile + desktop. New real-backend cases
+  exercise public/private completion removal, cancellation, dropping a successful removal
+  response and retry, empty returned log, unchanged XP/counts/ordinals, and owner/anonymous
+  deep links becoming not-found. Screenshot inspected: `.context/post-removal-confirm.png`.
+  Logs: `.context/delete-post-{jest,tsc,pgtap,e2e}.log`.
+
+**Delivery / next:** 032 applied only to the existing local stack, no reset or hosted write.
+Browser-owned fixtures/uploads cleaned by the runner; local Supabase left running. No new
+dependencies, version bump, push or deployment. Native QA for removal, native restart recovery,
+physical camera/offline/Android/performance QA and hosted SMTP remain open. The launch catalog
+is unchanged and intentionally empty awaiting real completed-quest source posts/photos.
+
 ## Update — 2026-12-09: recover a submitted post after reopening compose
 
 Owner said “lets keep building.” Added durable **submission recovery**, not full unfinished

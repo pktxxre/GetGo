@@ -4,6 +4,7 @@ import type { FeedItem } from '../lib/feed';
 // A failed *saved* fetch is handled inline on its own page — the quests tab beside it keeps
 // working — and its retry reloads the saved list, not your posts.
 jest.mock('expo-router', () => ({
+  useFocusEffect: () => {},
   router: { push: jest.fn(), replace: jest.fn() },
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => false }),
 }));

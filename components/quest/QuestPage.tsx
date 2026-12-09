@@ -17,6 +17,7 @@ import { ReportSheet } from './ReportSheet';
 import { Placeholder } from '../shell/Placeholder';
 import { SHELL_COPY } from '../shell/copy';
 import { receptionSentence } from '../../lib/format';
+import { DeletePostControl } from './DeletePostControl';
 
 export type HeroRect = { x: number; y: number; width: number; height: number };
 
@@ -290,6 +291,7 @@ export function QuestPage({
                 <Text style={styles.report}>report this quest</Text>
               </Pressable>
             ) : null}
+            {uid && uid === quest.authorId ? <DeletePostControl postId={quest.id} authorId={uid} /> : null}
           </View>
         )}
       </ScrollView>

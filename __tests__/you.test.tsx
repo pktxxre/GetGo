@@ -1,11 +1,15 @@
-import { render, screen, fireEvent } from '@testing-library/react-native';
+import { act, render, screen, fireEvent } from '@testing-library/react-native';
 import type { FeedItem } from '../lib/feed';
 
 // The self-profile's wiring: the grid for your own posts, the settings door, and the
 // signed-out fallback. The query + RLS are lib/feed + pgTAP's job; the hook is stubbed.
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
+let mockFocus: () => void;
+const mockRefresh = jest.fn();
+const mockSavedRefresh = jest.fn();
 jest.mock('expo-router', () => ({
+  useFocusEffect: (cb: () => void) => { mockFocus = cb; },
   router: { push: (...a: any[]) => mockPush(...a), replace: (...a: any[]) => mockReplace(...a) },
   useRouter: () => ({ push: mockPush, replace: mockReplace, back: jest.fn(), canGoBack: () => false }),
 }));
@@ -17,11 +21,11 @@ jest.mock('../hooks/useDelayedLoading', () => ({ useDelayedLoading: (v: boolean)
 
 let mockState: { items: FeedItem[]; status: string; reload: jest.Mock };
 const reload = jest.fn();
-jest.mock('../hooks/useUserPosts', () => ({ useUserPosts: () => mockState }));
+jest.mock('../hooks/useUserPosts', () => ({ useUserPosts: () => ({ ...mockState, refresh: mockRefresh }) }));
 
 let mockSaved: { items: FeedItem[]; status: string; reload: jest.Mock };
 const savedReload = jest.fn();
-jest.mock('../hooks/useSavedQuests', () => ({ useSavedQuests: () => mockSaved }));
+jest.mock('../hooks/useSavedQuests', () => ({ useSavedQuests: () => ({ ...mockSaved, refresh: mockSavedRefresh }) }));
 
 // Stand in for the auth sheet so the signed-out branch is identifiable without its internals.
 jest.mock('../components/auth/AuthSheet', () => ({ AuthSheet: () => null }));
@@ -44,10 +48,30 @@ beforeEach(() => {
   mockPush.mockClear();
   mockReplace.mockClear();
   reload.mockClear();
+  mockRefresh.mockClear();
+  mockSavedRefresh.mockClear();
   savedReload.mockClear();
 });
 
 describe('YouScreen (self profile)', () => {
+  it('skips the initial focus, then quietly refreshes quests and already-loaded saves', async () => {
+    mockSaved = { items: [], status: 'ready', reload: savedReload };
+    render(<YouScreen />);
+    await screen.findByText('@scenic_route');
+    act(() => mockFocus());
+    expect(mockRefresh).not.toHaveBeenCalled();
+    act(() => mockFocus());
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    expect(mockSavedRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('focus refresh does not eagerly fetch an unvisited saved tab', async () => {
+    render(<YouScreen />);
+    await screen.findByText('@scenic_route');
+    act(() => mockFocus()); act(() => mockFocus());
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    expect(mockSavedRefresh).not.toHaveBeenCalled();
+  });
   it('titles the page with your handle', async () => {
     render(<YouScreen />);
     expect(await screen.findByText('@scenic_route')).toBeTruthy();

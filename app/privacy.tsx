@@ -95,7 +95,10 @@ export default function PrivacyScreen() {
           that signs you out for good and frees your handle. the quests you already posted stay in
           the archive — other people’s rarity counts and “you’re the 4th ever” stamps are built on
           them, and rewriting someone else’s history isn’t ours to do. they’re no longer attached to
-          an account you can sign into. want a post gone instead? delete the post.
+          an account you can sign into. to remove one post from the feed and your log, open it
+          and choose “remove this post”. its completion record stays so other people’s stamps
+          don’t change. photo links already shared may still work; contact us below if you need
+          the photo itself removed.
         </Text>
       </View>
 

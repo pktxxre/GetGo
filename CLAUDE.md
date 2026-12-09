@@ -94,6 +94,9 @@ a decision recorded above:
   Before sending the RPC, persist its exact request with `keepPendingPost`; recovery must replay
   that same ID and uploaded paths, never generate a fresh intent or re-encode a picker URI.
   Forgetting a local reminder must never delete a potentially committed post's photo.
+- **Post removal is soft and author-only.** Use `delete_post` (032), not direct table writes.
+  Completion/ordinal/XP history remains. Uploaded photo links are not revoked by hiding a post;
+  the confirmation/privacy copy must not imply otherwise. See `POST_REMOVAL.md`.
 - **Copy/voice:** lowercase, playful, blunt-but-kind (see mockups: "what's new",
   "could be cooler", "taking the scenic route!"). Match it in UI strings.
 
