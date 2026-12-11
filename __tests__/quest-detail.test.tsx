@@ -82,6 +82,16 @@ beforeEach(() => {
 });
 
 describe('QuestDetail screen', () => {
+  it('does not carry an open report sheet into a different signed-in account', async () => {
+    mockSession = signedIn;
+    mockQuestState = { quest: quest(), status: 'ready', reload };
+    const view = render(<QuestDetailScreen />);
+    fireEvent.press(screen.getByText('report this quest'));
+    expect(screen.getByText('REPORT SHEET OPEN')).toBeTruthy();
+    mockSession = { ...signedIn, session: { user: { id: 'u2' } } };
+    view.rerender(<QuestDetailScreen />);
+    expect(screen.queryByText('REPORT SHEET OPEN')).toBeNull();
+  });
   it('renders title, stamp values, byline and reception when ready', () => {
     mockQuestState = { quest: quest(), status: 'ready', reload };
     render(<QuestDetailScreen />);

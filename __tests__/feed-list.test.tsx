@@ -1,3 +1,5 @@
+let mockUid: string | null = null;
+jest.mock('../lib/auth', () => ({ useSession: () => ({ session: mockUid ? { user: { id: mockUid } } : null, initializing: false }) }));
 import { useEffect } from 'react';
 import { Text } from 'react-native';
 import { render, screen, act } from '@testing-library/react-native';
@@ -34,11 +36,25 @@ function Publisher() {
 }
 
 beforeEach(() => {
+  mockUid = null;
   renders = 0;
   publishRef = null;
 });
 
 describe('useFeedList', () => {
+  it('clears previews on viewer change and rejects the previous viewer’s captured publisher', () => {
+    mockUid = 'owner-a';
+    const tree = () => <FeedListProvider><Publisher /><Reader /></FeedListProvider>;
+    const view = render(tree());
+    act(() => publishRef!([item('private-a')]));
+    const oldPublish = publishRef!;
+    mockUid = null; view.rerender(tree());
+    expect(screen.getByTestId('ids').props.children).toBe('empty');
+    act(() => oldPublish([item('private-a')]));
+    expect(screen.getByTestId('ids').props.children).toBe('empty');
+    act(() => publishRef!([item('public-b')]));
+    expect(screen.getByTestId('ids').props.children).toBe('public-b');
+  });
   it('outside a provider reads as an empty list, and publish is a harmless no-op', () => {
     let ctx: ReturnType<typeof useFeedList> | null = null;
     function Probe() {

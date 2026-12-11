@@ -67,6 +67,10 @@ This mode avoids live Metro rendering delays; assertions and backend calls are u
 - Remove a saved quest after cancelling once: drop the DELETE before/after commit, retry
   the same account/template filters, check the stamp and already-mounted saved log clear,
   explicitly save again, and reload the saved log. The source post and ordinal remain intact.
+- Cross-tab sign-out while private feed/nearby/profile/detail content is loaded. Hold the
+  reader's new queries and require private captions/images (including hidden stack/zoom
+  copies) to disappear before the anonymous RLS responses return. Then check access is denied
+  without deleting the original private post. See `VIEWER_ISOLATION.md`.
 - Reloading compose after a lost committed response, or a request dropped before it reaches
   Postgres, restores the same private submission. Checking reuses its exact ID and uploaded
   photo without the original picker blob, leaves one post/photo and 50 XP, then clears the

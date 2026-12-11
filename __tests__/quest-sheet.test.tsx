@@ -18,10 +18,13 @@ jest.mock('expo-router', () => ({
 }));
 
 let mockFeedItems: FeedItem[] = [];
-jest.mock('../lib/feedList', () => ({ useFeedList: () => ({ items: mockFeedItems, publish: () => {} }) }));
+let mockViewerKey = 'owner-a';
+const mockUnmount = jest.fn();
+jest.mock('../lib/feedList', () => ({ useFeedList: () => ({ items: mockFeedItems, viewerKey: mockViewerKey, publish: () => {} }) }));
 
 jest.mock('../components/quest/QuestPage', () => ({
   QuestPage: ({ postId, previewUri, topLeft }: any) => {
+    require('react').useEffect(() => () => mockUnmount(postId), []);
     const { View, Text: T } = require('react-native');
     return (
       <View>
@@ -47,6 +50,7 @@ const mountedPages = () =>
   screen.queryAllByText(/^PAGE /).map((n) => String(n.props.children).split(' ')[1]);
 
 beforeEach(() => {
+  mockViewerKey = 'owner-a'; mockUnmount.mockClear();
   mockBack.mockClear();
   mockReplace.mockClear();
   mockCanGoBack = false;
@@ -55,6 +59,20 @@ beforeEach(() => {
 });
 
 describe('QuestSheet carousel', () => {
+  it('drops frozen neighbouring previews after viewer change without remounting the active page', () => {
+    mockFeedItems = ['a', 'b', 'c', 'd'].map(item); mockParams = { id: 'c' };
+    const view = render(<QuestSheet />);
+    expect(mountedPages()).toEqual(['b', 'c', 'd']);
+    mockViewerKey = 'anonymous'; mockFeedItems = [item('public-new')];
+    view.rerender(<QuestSheet />);
+    expect(mountedPages()).toEqual(['c']);
+    expect(screen.getByText('PAGE c no-preview')).toBeTruthy();
+    expect(mockUnmount.mock.calls).not.toContainEqual(['c']);
+    mockViewerKey = 'owner-a'; mockFeedItems = ['a', 'b', 'c', 'd'].map(item);
+    view.rerender(<QuestSheet />);
+    expect(mountedPages()).toEqual(['c']);
+    expect(screen.getByText('PAGE c no-preview')).toBeTruthy();
+  });
   it('a cold deep link (no published list) is a carousel of one, with no preview photo', () => {
     render(<QuestSheet />);
     expect(mountedPages()).toEqual(['p1']);

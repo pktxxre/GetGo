@@ -1,3 +1,4 @@
+jest.mock('../lib/auth', () => ({ useSession: () => ({ session: null, initializing: false }) }));
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { StrictMode, type ReactNode } from 'react';
 import type { FeedItem } from '../lib/feed';

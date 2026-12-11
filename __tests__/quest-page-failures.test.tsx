@@ -83,6 +83,20 @@ describe('QuestPage save failure', () => {
 });
 
 describe('QuestPage rating failure', () => {
+  it('never rolls a previous viewer’s failed rating back into the new viewer’s UI', async () => {
+    let reject!: (e: Error) => void;
+    mockCast.mockImplementationOnce(() => new Promise((_, no) => { reject = no; }));
+    const view = render(<QuestPage postId="p1" />);
+    await act(async () => {});
+    fireEvent.press(screen.getByLabelText('awesome'));
+    expect(screen.getByText('3 said awesome. 1 said could be cooler.')).toBeTruthy();
+    mockSession = { session: { user: { id: 'u2' } } };
+    view.rerender(<QuestPage postId="p1" />);
+    await act(async () => reject(new Error('old viewer request failed')));
+    expect(screen.getByText('2 said awesome. 1 said could be cooler.')).toBeTruthy();
+    expect(screen.queryByText(RATE_ERROR)).toBeNull();
+    expect(screen.getByLabelText('awesome').props.accessibilityState.selected).toBe(false);
+  });
   it('rolls the optimistic count and selection back, and says so', async () => {
     let rejectCast: (e: Error) => void = () => {};
     mockCast.mockImplementationOnce(() => new Promise((_, reject) => (rejectCast = reject)));

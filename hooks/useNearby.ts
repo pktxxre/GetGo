@@ -1,40 +1,41 @@
-import { useCallback, useEffect, useState } from 'react';
-import { fetchNearby, type FeedItem } from '../lib/feed';
+import { useCallback, useEffect, useRef } from 'react';
+import { fetchNearby } from '../lib/feed';
 import { getCoords } from '../lib/location';
+import { usePostList } from './usePostList';
+import { useViewerScope } from './useViewerScope';
 
-/** `needsLocation` is its own state, not an error — permission denial is a choice, and the fix
- *  (grant + retry) is different from a failed fetch. */
 export type NearbyStatus = 'idle' | 'loading' | 'ready' | 'error' | 'needsLocation';
+class NeedsLocation extends Error {}
 
-/**
- * The "nearby" tab's data. Layered alongside the time feed (useFeed) rather than replacing it,
- * so the front door's default path keeps its focus-refresh untouched. Fetches lazily: nothing
- * happens — and no location prompt fires — until the user actually selects nearby (`enabled`).
- */
+/** Lazy, viewer-scoped nearby data. Reuse an opted-in device location for auth changes;
+ * only an explicit retry can request location again after a denial/in-flight interruption. */
 export function useNearby(enabled: boolean) {
-  const [items, setItems] = useState<FeedItem[]>([]);
-  const [status, setStatus] = useState<NearbyStatus>('idle');
+  const viewer = useViewerScope();
+  const identity = useRef(viewer.key);
+  identity.current = viewer.key;
+  const alive = useRef(true);
+  const attempted = useRef(false);
+  const coords = useRef<{ lon: number; lat: number } | null>(null);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
-  const load = useCallback(async () => {
-    setStatus('loading');
-    try {
-      const coords = await getCoords();
-      if (!coords) {
-        setStatus('needsLocation'); // denied → prompt to enable, not an error
-        return;
-      }
-      setItems(await fetchNearby(coords));
-      setStatus('ready');
-    } catch {
-      setStatus('error');
+  const fetchItems = useCallback(async () => {
+    const scope = identity.current;
+    if (!coords.current) {
+      if (attempted.current) throw new NeedsLocation();
+      attempted.current = true;
+      const located = await getCoords();
+      if (located) coords.current = located;
     }
+    if (!alive.current || identity.current !== scope) throw new Error('viewer changed during location capture');
+    if (!coords.current) throw new NeedsLocation();
+    return fetchNearby(coords.current);
   }, []);
-
-  // Fetch once when the tab first becomes active (idle → load). Selecting another tab and
-  // returning keeps the result; the retry action re-runs on demand.
-  useEffect(() => {
-    if (enabled && status === 'idle') load();
-  }, [enabled, status, load]);
-
-  return { items, status, reload: load };
+  const list = usePostList('nearby', enabled, fetchItems);
+  const reload = useCallback(() => {
+    attempted.current = false;
+    coords.current = null;
+    return list.reload();
+  }, [list.reload]);
+  const status: NearbyStatus = list.status === 'error' && list.error instanceof NeedsLocation ? 'needsLocation' : list.status;
+  return { items: list.items, status, reload, refresh: list.refresh };
 }

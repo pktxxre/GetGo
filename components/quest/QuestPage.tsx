@@ -7,6 +7,7 @@ import { useQuest } from '../../hooks/useQuest';
 import { useSession } from '../../lib/auth';
 import { supabase } from '../../lib/supabase';
 import { useQuestSave } from '../../hooks/useQuestSave';
+import { useViewerScope } from '../../hooks/useViewerScope';
 import { castRating, fetchMyRating, retractRating, type RatingValue } from '../../lib/ratings';
 import { StateScreen } from '../shell/StateScreen';
 import { GradedImage } from '../GradedImage';
@@ -54,6 +55,9 @@ export function QuestPage({
 }: Props) {
   const { quest, status, reload } = useQuest(postId);
   const { session } = useSession();
+  const viewer = useViewerScope();
+  const previewOwner = useRef({ key: viewer.key, invalidated: false });
+  if (previewOwner.current.key !== viewer.key) previewOwner.current.invalidated = true;
   const insets = useSafeAreaInsets();
   // On iOS the sheet already starts below the status bar; on Android it covers the full screen.
   const heroTop = Platform.OS === 'ios' ? space.md : insets.top + space.xs;
@@ -66,7 +70,7 @@ export function QuestPage({
   const [couldBeCooler, setCouldBeCooler] = useState(0);
   const [myRating, setMyRating] = useState<RatingValue | null>(null);
   const [rateError, setRateError] = useState<string | null>(null);
-  const [showReport, setShowReport] = useState(false);
+  const [reportScope, setReportScope] = useState<string | null>(null);
 
   const templateId = quest?.templateId ?? null;
   const uid = session?.user?.id;
@@ -75,6 +79,12 @@ export function QuestPage({
   const saved = bookmark.saved;
   const saving = bookmark.busy;
   const saveScope = `${uid ?? ''}:${postId}`;
+  const currentScope = useRef(saveScope);
+  currentScope.current = saveScope;
+  const alive = useRef(true);
+  const ratingVersion = useRef(0);
+  const ratingFlight = useRef<{ scope: string } | null>(null);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; ratingVersion.current++; }; }, []);
   const confirmingUnsave = saved && (removeSaveScope === saveScope || bookmark.pendingRemoval);
   useEffect(() => { if (!saved) setRemoveSaveScope(null); }, [saved, saveScope]);
 
@@ -90,18 +100,21 @@ export function QuestPage({
     if (!quest) return;
     setAwesome(quest.awesome);
     setCouldBeCooler(quest.couldBeCooler);
-  }, [quest?.id, quest?.awesome, quest?.couldBeCooler]);
+  }, [viewer.key, quest?.id, quest?.awesome, quest?.couldBeCooler]);
 
   useEffect(() => {
+    setMyRating(null);
+    setRateError(null);
+    const version = ++ratingVersion.current;
     if (!uid || !quest || uid === quest.authorId) return;
     let live = true;
     fetchMyRating(quest.id, uid)
-      .then((v) => live && setMyRating(v))
+      .then((v) => { if (live && currentScope.current === saveScope && ratingVersion.current === version) setMyRating(v); })
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, [uid, quest?.id, quest?.authorId]);
+  }, [uid, saveScope, quest?.id, quest?.authorId]);
 
   const onSavePress = () => {
     setRemoveSaveScope(null);
@@ -118,7 +131,10 @@ export function QuestPage({
 
   // Tapping a rating: the one you already picked retracts it, the other switches. Optimistic.
   const onRate = async (value: RatingValue) => {
-    if (!uid || !quest) return;
+    if (!alive.current || !uid || !quest || ratingFlight.current?.scope === saveScope) return;
+    const operation = { scope: saveScope };
+    ratingFlight.current = operation;
+    const version = ++ratingVersion.current;
     const prev = myRating;
     const next = prev === value ? null : value;
     const shift = (from: RatingValue | null, to: RatingValue | null) => {
@@ -132,9 +148,13 @@ export function QuestPage({
       if (next === null) await retractRating(quest.id, uid);
       else await castRating(quest.id, uid, value);
     } catch {
-      shift(next, prev);
-      setMyRating(prev);
-      setRateError('couldn’t save that — give it another go.');
+      if (alive.current && currentScope.current === saveScope && ratingVersion.current === version) {
+        shift(next, prev);
+        setMyRating(prev);
+        setRateError('couldn’t save that — give it another go.');
+      }
+    } finally {
+      if (ratingFlight.current === operation) ratingFlight.current = null;
     }
   };
 
@@ -144,7 +164,7 @@ export function QuestPage({
   const hero = quest?.photos[0];
   // Until the fetch lands, paint the photo the grid already had. Without this the carousel's
   // next page opens on an empty rectangle even though the tile's image is already cached.
-  const heroUri = hero?.uri ?? previewUri ?? null;
+  const heroUri = hero?.uri ?? (viewer.ready && !previewOwner.current.invalidated ? previewUri : null) ?? null;
   const heroAspect = previewAspect ?? 4 / 5;
 
   return (
@@ -286,7 +306,7 @@ export function QuestPage({
             ) : null}
 
             {canRate ? (
-              <Pressable onPress={() => setShowReport(true)} hitSlop={8} accessibilityRole="button">
+              <Pressable onPress={() => setReportScope(saveScope)} hitSlop={8} accessibilityRole="button">
                 <Text style={styles.report}>report this quest</Text>
               </Pressable>
             ) : null}
@@ -296,8 +316,8 @@ export function QuestPage({
       </ScrollView>
 
       {showAuth ? <AuthSheet onClose={() => setShowAuth(false)} onAuthed={onAuthed} /> : null}
-      {showReport && uid && quest ? (
-        <ReportSheet postId={quest.id} reporterId={uid} onClose={() => setShowReport(false)} />
+      {reportScope === saveScope && uid && quest ? (
+        <ReportSheet postId={quest.id} reporterId={uid} onClose={() => setReportScope(null)} />
       ) : null}
     </View>
   );

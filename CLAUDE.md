@@ -101,6 +101,10 @@ a decision recorded above:
   account/template DELETE, never a toggle; completion/XP history stays intact. The quest's
   `useQuestSave` coordinates stale reads, identity changes and confirmed cross-page state.
   See `SAVED_QUESTS.md`.
+- **Cached reads belong to a viewer.** Key RLS-backed lists/details by viewer and target,
+  not just the requested author/post. Drop rows and frozen carousel/photo previews immediately
+  on sign-out/account change; an offline refresh may retain content only for the same viewer.
+  Preserve the active AuthSheet across OTP's identity transition. See `VIEWER_ISOLATION.md`.
 - **Copy/voice:** lowercase, playful, blunt-but-kind (see mockups: "what's new",
   "could be cooler", "taking the scenic route!"). Match it in UI strings.
 

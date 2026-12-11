@@ -3,6 +3,50 @@
 For the *why* behind decisions, read `CLAUDE.md`, `DESIGN.md`, `SHELL_SPEC.md`, and the
 original `HANDOFF.md`. This file is the running "what do I do next" log — newest update first.
 
+## Update — 2026-12-11: viewer isolation for loaded rows and frozen photo previews
+
+Owner said “keep it building.” Found that server RLS did not invalidate already-rendered
+client data: feed/nearby/quest reads survived sign-out, and author profiles were keyed by
+requested author without including the viewer. Four new regressions failed before the fix.
+Read `VIEWER_ISOLATION.md` for contract and evidence.
+
+- `useViewerScope` separates restoration, anonymous access and signed-in IDs. `usePostList`
+  now scopes by viewer + target; the feed reuses it too. Old rows disappear during the first
+  new-viewer render, even if the new query stalls/fails. Request revisions reject old replies
+  and stale captured callbacks. Initial restoration waits rather than querying as a temporary
+  anon. Token refresh for the same ID keeps content; same-viewer quiet refresh still preserves
+  ready content on failure. `useQuest` similarly clears/rechecks the unchanged post route.
+- Nearby remains lazy and reuses an already opted-in device location when identity changes.
+  It does not fire another permission prompt on sign-out/account switch. Denial/interrupted
+  capture requires explicit retry; abandoned location work cannot continue into a backend read.
+- `FeedListProvider` tags the ambient ordering/previews with viewer identity and rejects old
+  publishers. The quest sheet drops frozen neighbouring captions/photos and the zoom copy,
+  keeps only the active post ID, and resets to a one-page ordering. The active QuestPage is
+  not remounted, so an OTP-triggered identity change does not discard the AuthSheet/handle
+  flow or original save intent. QuestPage also invalidates its fallback photo independently.
+- Personal UI is isolated: report-sheet visibility, rating selection/error responses, and
+  block preference/confirmation state cannot carry over to a different account. Confirmed
+  block handling invalidates old reads; late block/rating failures cannot overwrite new UI.
+- **Verified:** Jest **370/370 / 55 suites**, TypeScript clean, freshly exported production-web
+  checks **38/38**, mobile + desktop. Eight new real-backend cases load a synthetic private
+  post on feed/nearby/profile/detail, sign out in another tab via real settings/Auth broadcast,
+  hold new reader queries, require private text and all image DOM nodes (including hidden
+  stack/zoom copies) gone **before** those queries return, then allow actual anonymous RLS
+  replies. The private source row stays live. Existing OTP/handle/save, gestures, retries,
+  post removal and unsave flows also pass. Initial profile precondition selected a hidden
+  background image; corrected it to the visible foreground copy, keeping the post-sign-out
+  assertion strict across all copies, then reran the full suite.
+- Logs: `.context/viewer-{before,jest-verified,tsc,e2e-verified}.log`; inspected cleared-detail
+  screenshot `.context/viewer-private-cleared.png`. Test-owned synthetic rows cleaned by the
+  shared runner; no reset. Local Supabase was already running and is left running.
+
+**Scope / next:** client rendering/cache lifetimes only, not public-photo URL revocation or
+erasure of browser/device image caches. Existing media retention is unchanged. No schema/RLS,
+dependencies, persistent client data, analytics, hosted writes, version bump, push or deployment.
+pgTAP was not rerun (SQL unchanged; prior 301-test result remains the latest DB run). Native
+auth-transition/gesture QA remains open, alongside earlier hardware/restart/offline/Android/
+performance gates. Real-post launch-catalog sources and hosted SMTP are still owner-dependent.
+
 ## Update — 2026-12-11: retry-safe removal from saved, then explicit resave
 
 Owner said “keep building!” Added the missing bookmark-management path: open a saved quest,

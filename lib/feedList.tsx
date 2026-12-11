@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { FeedItem } from './feed';
+import { useViewerScope } from '../hooks/useViewerScope';
 
 /**
  * The list the quest sheet swipes through.
@@ -16,27 +17,34 @@ import type { FeedItem } from './feed';
  */
 type FeedListValue = {
   items: FeedItem[];
+  viewerKey: string;
   /** Publish the list a grid is currently showing. Safe to call on every render. */
   publish: (items: FeedItem[]) => void;
 };
 
-const FeedListContext = createContext<FeedListValue>({ items: [], publish: () => {} });
+const EMPTY: FeedItem[] = [];
+const FeedListContext = createContext<FeedListValue>({ items: EMPTY, viewerKey: 'anonymous', publish: () => {} });
 
 export function FeedListProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<FeedItem[]>([]);
+  const viewer = useViewerScope();
+  const currentViewer = useRef(viewer.key);
+  currentViewer.current = viewer.key;
+  const [snapshot, setSnapshot] = useState({ viewerKey: viewer.key, items: EMPTY });
   // Identity guard: grids call publish from an effect on every items change, and several grids
   // are mounted at once (the pager keeps neighbouring pages alive). Comparing the id sequence
   // stops an unchanged republish from re-rendering every consumer.
   const keyRef = useRef<string>('');
 
   const publish = useCallback((next: FeedItem[]) => {
-    const key = next.map((i) => i.id).join(',');
+    if (!viewer.ready || currentViewer.current !== viewer.key) return;
+    const key = `${viewer.key}:${next.map((i) => i.id).join(',')}`;
     if (key === keyRef.current) return;
     keyRef.current = key;
-    setItems(next);
-  }, []);
+    setSnapshot({ viewerKey: viewer.key, items: next });
+  }, [viewer.key, viewer.ready]);
 
-  const value = useMemo(() => ({ items, publish }), [items, publish]);
+  const items = viewer.ready && snapshot.viewerKey === viewer.key ? snapshot.items : EMPTY;
+  const value = useMemo(() => ({ items, viewerKey: viewer.key, publish }), [items, viewer.key, publish]);
   return <FeedListContext.Provider value={value}>{children}</FeedListContext.Provider>;
 }
 

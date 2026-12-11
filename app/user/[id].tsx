@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, View, ScrollView, StyleSheet, Text, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,69 +32,76 @@ export default function UserQuests() {
   const { session } = useSession();
   const { items, status, reload } = useUserPosts(params.id);
 
-  // Publish this author's grid so the quest sheet carousels through their quests.
   const { publish } = useFeedList();
-  useEffect(() => {
-    publish(items);
-  }, [items, publish]);
   const showLoading = useDelayedLoading(status === 'loading');
 
   // Block state (Guideline 1.2). Blocking is offered only to a signed-in visitor looking at
   // someone else's profile — never your own, never signed-out (RLS would reject it anyway).
   const me = session?.user?.id ?? null;
   const canBlock = me != null && me !== params.id;
-  const [blocked, setBlocked] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [blockError, setBlockError] = useState<string | null>(null);
+  const scope = `${me ?? ''}:${params.id}`;
+  const currentScope = useRef(scope);
+  currentScope.current = scope;
+  const alive = useRef(true);
+  const version = useRef(0);
+  const flight = useRef<{ scope: string } | null>(null);
+  const [blockScope, setBlockScope] = useState(scope);
+  const [storedBlocked, setBlocked] = useState(false);
+  const [storedConfirming, setConfirming] = useState(false);
+  const [storedBusy, setBusy] = useState(false);
+  const [storedError, setBlockError] = useState<string | null>(null);
+  const blocked = blockScope === scope && storedBlocked;
+  const confirming = blockScope === scope && storedConfirming;
+  const busy = blockScope === scope && storedBusy;
+  const blockError = blockScope === scope ? storedError : null;
+  useEffect(() => { alive.current = true; return () => { alive.current = false; version.current++; }; }, []);
 
   useEffect(() => {
+    setBlockScope(scope);
+    setBlocked(false);
+    setConfirming(false);
+    setBusy(false);
+    setBlockError(null);
+    const request = ++version.current;
     if (!canBlock || !me) return;
     let live = true;
     fetchIsBlocked(me, params.id)
-      .then((b) => live && setBlocked(b))
+      .then((b) => { if (live && currentScope.current === scope && version.current === request) setBlocked(b); })
       .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [canBlock, me, params.id]);
+    return () => { live = false; };
+  }, [canBlock, me, params.id, scope]);
+
+  useEffect(() => {
+    publish(blocked ? [] : items);
+  }, [items, blocked, publish]);
 
   // A retry takes the whole surface — the one move that can work on a failed load.
   if (status === 'error') return <StateScreen kind="failed" onPrimary={reload} />;
 
-  // The handle names the page. Prefer the route param (present on a byline tap); fall back to a
-  // fetched post's author once loaded, so a cold deep link still titles correctly.
   const handle = params.handle ?? items[0]?.handle ?? null;
   const named = handle ? `@${handle}` : 'them';
 
-  const doBlock = async () => {
-    if (!me) return;
+  const changeBlock = async (next: boolean) => {
+    if (!me || !alive.current || currentScope.current !== scope || flight.current?.scope === scope) return;
+    const operation = { scope };
+    flight.current = operation;
+    const request = ++version.current;
+    const current = () => alive.current && currentScope.current === scope && version.current === request;
+    setBlockScope(scope);
     setBlockError(null);
     setBusy(true);
     try {
-      await blockUser(me, params.id);
-      setBlocked(true);
+      if (next) await blockUser(me, params.id);
+      else await unblockUser(me, params.id);
+      if (!current()) return;
+      setBlocked(next);
       setConfirming(false);
-      reload(); // their posts drop out of your feed everywhere; this page reflects it too
+      void reload();
     } catch {
-      setBlockError('couldn’t block — give it another go.');
+      if (current()) setBlockError(next ? 'couldn’t block — give it another go.' : 'couldn’t unblock — give it another go.');
     } finally {
-      setBusy(false);
-    }
-  };
-
-  const doUnblock = async () => {
-    if (!me) return;
-    setBlockError(null);
-    setBusy(true);
-    try {
-      await unblockUser(me, params.id);
-      setBlocked(false);
-      reload();
-    } catch {
-      setBlockError('couldn’t unblock — give it another go.');
-    } finally {
-      setBusy(false);
+      if (flight.current === operation) flight.current = null;
+      if (current()) setBusy(false);
     }
   };
 
@@ -116,14 +123,14 @@ export default function UserQuests() {
           {blocked ? (
             <View style={styles.blockedState}>
               <Text style={styles.blockedNote}>you blocked {named} — their quests are hidden from you.</Text>
-              <Pressable onPress={doUnblock} hitSlop={8} disabled={busy} accessibilityRole="button">
+              <Pressable onPress={() => { void changeBlock(false); }} hitSlop={8} disabled={busy} accessibilityRole="button">
                 <Text style={styles.blockAction}>{busy ? 'unblocking…' : 'unblock'}</Text>
               </Pressable>
             </View>
           ) : confirming ? (
             <View style={styles.confirm}>
               <Text style={styles.confirmBody}>stop seeing {named}’s quests? you can unblock any time.</Text>
-              <Pressable onPress={doBlock} hitSlop={8} disabled={busy} accessibilityRole="button" accessibilityLabel={`block ${named}`}>
+              <Pressable onPress={() => { void changeBlock(true); }} hitSlop={8} disabled={busy} accessibilityRole="button" accessibilityLabel={`block ${named}`}>
                 <Text style={styles.blockAction}>{busy ? 'blocking…' : 'block them'}</Text>
               </Pressable>
               <Pressable onPress={() => setConfirming(false)} hitSlop={8} disabled={busy} accessibilityRole="button">

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -46,7 +46,7 @@ export default function QuestSheet() {
     oh?: string;
   }>();
   const { width } = useWindowDimensions();
-  const { items: feedItems } = useFeedList();
+  const { items: feedItems, viewerKey } = useFeedList();
 
   // The opening origin, measured by the tile at press time. Read once: these params never
   // change, and re-reading them after a swipe would re-arm the zoom on the wrong photograph.
@@ -68,14 +68,19 @@ export default function QuestSheet() {
   // the sheet is up: the feed underneath finishing its load after a cold deep link, or an
   // author's profile pushed from the byline. Following those live would swap the quest on screen
   // for whatever sits at the same index in the new list.
-  const [items] = useState<FeedItem[]>(() => {
-    if (feedItems.some((i) => i.id === params.id)) return feedItems;
-    return [{ id: params.id, caption: null, ordinal: null, neighbourhood: null, handle: null, photo: null }];
+  const [snapshot, setSnapshot] = useState(() => {
+    const items = feedItems.some((i) => i.id === params.id) ? feedItems : [bareItem(params.id)];
+    return { viewerKey, items, initialIndex: Math.max(0, items.findIndex((i) => i.id === params.id)) };
   });
 
   // Where the carousel starts. Captured once — the pager's own scrolling must not re-seed it.
-  const initialIndex = useRef(Math.max(0, items.findIndex((i) => i.id === params.id))).current;
-  const [active, setActive] = useState(initialIndex);
+  const [active, setActive] = useState(snapshot.initialIndex);
+  const viewerChanged = snapshot.viewerKey !== viewerKey;
+  // Keep the active route/QuestPage mounted (including an in-progress AuthSheet), but never
+  // carry another viewer's frozen ordering, captions or photo previews across identity changes.
+  const items = viewerChanged ? [bareItem(snapshot.items[active]?.id ?? params.id)] : snapshot.items;
+  const initialIndex = viewerChanged ? 0 : snapshot.initialIndex;
+  const visibleActive = viewerChanged ? 0 : Math.min(active, items.length - 1);
 
   // Neighbours stay mounted and retain their vertical scroll. Remember each mounted page's
   // top state so swiping back to a scrolled article can't accidentally enable dismissal.
@@ -85,8 +90,8 @@ export default function QuestSheet() {
   const laidOut = useRef(false);
 
   const onPageSettled = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const index = Math.round(e.nativeEvent.contentOffset.x / width);
-    if (index === active) return;
+    const index = Math.max(0, Math.min(items.length - 1, Math.round(e.nativeEvent.contentOffset.x / width)));
+    if (index === visibleActive) return;
     setActive(index);
     atTop.current = pageAtTop.current.get(index) ?? true;
     // Outside this window QuestPage unmounts. Its next mount starts at the top again.
@@ -109,7 +114,7 @@ export default function QuestSheet() {
   reducedRef.current = reduced;
 
   const onHeroRect = (rect: HeroRect) => {
-    if (started.current || !origin) return;
+    if (viewerChanged || started.current || !origin) return;
     started.current = true;
     if (reducedRef.current) {
       // No flight: land on the end state. The quest is on screen at once, nothing moves.
@@ -127,15 +132,28 @@ export default function QuestSheet() {
   };
 
   // No origin rect means nothing to fly: show the page immediately.
-  const contentOpacity = origin
+  const contentOpacity = origin && !viewerChanged
     ? progress.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 0, 1] })
     : 1;
-  const backdropOpacity = origin
+  const backdropOpacity = origin && !viewerChanged
     ? progress.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, 1, 1] })
     : 1;
 
   const openItem = items[initialIndex];
   const openPhoto = openItem?.photo;
+  useEffect(() => {
+    if (!viewerChanged) return;
+    setSnapshot({ viewerKey, items, initialIndex: 0 });
+    setActive(0);
+    pageAtTop.current.clear();
+    atTop.current = true;
+    started.current = true;
+    progress.stopAnimation();
+    progress.setValue(1);
+    setFlying(false);
+    setTarget(null);
+    pagerRef.current?.scrollTo({ x: 0, animated: false });
+  }, [viewerChanged, viewerKey, items, progress]);
 
   // The overlay is rendered AT the target rect and transformed back to the origin at progress
   // 0, so the flight runs on transforms alone and can use the native driver. Animating
@@ -273,17 +291,17 @@ export default function QuestSheet() {
             <View key={item.id} style={[{ width }, PAGER_PAGE_WEB]}>
               {/* Only the current page and its neighbours are mounted: each page runs its own
                   quest fetch, so holding the whole feed open would be one request per tile. */}
-              {Math.abs(i - active) > 1 ? null : (
+              {Math.abs(i - visibleActive) > 1 ? null : (
                 <QuestPage
                   postId={item.id}
                   previewUri={item.photo?.uri ?? null}
                   previewAspect={item.photo?.aspectRatio ?? null}
-                  heroHidden={flying && i === initialIndex}
+                  heroHidden={!viewerChanged && flying && i === initialIndex}
                   onHeroRect={i === initialIndex ? onHeroRect : undefined}
                   topLeft={back}
                   onScrollY={(y) => {
                     pageAtTop.current.set(i, y <= 1);
-                    if (i === active) atTop.current = y <= 1;
+                    if (i === visibleActive) atTop.current = y <= 1;
                   }}
                 />
               )}
@@ -296,7 +314,7 @@ export default function QuestSheet() {
       {/* The flying photograph. Bare <Image>, not <GradedImage>: it exists for ~220ms and is
           replaced by the real graded hero on landing, and running the grain/warm layers on a
           transforming view costs more than the difference is visible for. */}
-      {flying && overlayTransform && target && openPhoto ? (
+      {!viewerChanged && flying && overlayTransform && target && openPhoto ? (
         <Animated.View
           pointerEvents="none"
           style={[
@@ -310,6 +328,10 @@ export default function QuestSheet() {
       ) : null}
     </View>
   );
+}
+
+function bareItem(id: string): FeedItem {
+  return { id, caption: null, ordinal: null, neighbourhood: null, handle: null, photo: null };
 }
 
 const styles = StyleSheet.create({
