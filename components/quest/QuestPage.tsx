@@ -6,7 +6,7 @@ import { color, layout, space, type } from '../../theme/tokens';
 import { useQuest } from '../../hooks/useQuest';
 import { useSession } from '../../lib/auth';
 import { supabase } from '../../lib/supabase';
-import { isSaved as fetchIsSaved, mintTemplateFromPost, saveQuest } from '../../lib/saves';
+import { useQuestSave } from '../../hooks/useQuestSave';
 import { castRating, fetchMyRating, retractRating, type RatingValue } from '../../lib/ratings';
 import { StateScreen } from '../shell/StateScreen';
 import { GradedImage } from '../GradedImage';
@@ -58,9 +58,7 @@ export function QuestPage({
   // On iOS the sheet already starts below the status bar; on Android it covers the full screen.
   const heroTop = Platform.OS === 'ios' ? space.md : insets.top + space.xs;
 
-  const [saved, setSaved] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [removeSaveScope, setRemoveSaveScope] = useState<string | null>(null);
   const [showAuth, setShowAuth] = useState(false);
 
   // Reception is kept in local state so a cast rating updates the sentence live.
@@ -73,6 +71,12 @@ export function QuestPage({
   const templateId = quest?.templateId ?? null;
   const uid = session?.user?.id;
   const canRate = !!uid && !!quest && uid !== quest.authorId;
+  const bookmark = useQuestSave(uid, postId, templateId);
+  const saved = bookmark.saved;
+  const saving = bookmark.busy;
+  const saveScope = `${uid ?? ''}:${postId}`;
+  const confirmingUnsave = saved && (removeSaveScope === saveScope || bookmark.pendingRemoval);
+  useEffect(() => { if (!saved) setRemoveSaveScope(null); }, [saved, saveScope]);
 
   const heroRef = useRef<View>(null);
   const reportHero = () => {
@@ -99,35 +103,9 @@ export function QuestPage({
     };
   }, [uid, quest?.id, quest?.authorId]);
 
-  useEffect(() => {
-    if (!uid || !templateId) return;
-    let live = true;
-    fetchIsSaved(uid, templateId)
-      .then((s) => live && setSaved(s))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [uid, templateId]);
-
-  const doSave = async (userId: string) => {
-    if (!quest) return;
-    setSaveError(null);
-    setSaving(true);
-    try {
-      // A first-of-its-kind post has no template yet — mint one so it can be saved (015).
-      const tid = templateId ?? (await mintTemplateFromPost(quest.id));
-      await saveQuest(userId, tid);
-      setSaved(true); // the SaveStamp lands on the stamp block
-    } catch {
-      setSaveError('couldn’t save — give it another go.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const onSavePress = () => {
-    if (uid) doSave(uid);
+    setRemoveSaveScope(null);
+    if (uid) void bookmark.save(uid);
     else setShowAuth(true);
   };
 
@@ -135,7 +113,7 @@ export function QuestPage({
     setShowAuth(false);
     const { data } = await supabase.auth.getSession();
     const id = data.session?.user?.id;
-    if (id) doSave(id);
+    if (id) void bookmark.save(id);
   };
 
   // Tapping a rating: the one you already picked retracts it, the other switches. Optimistic.
@@ -230,7 +208,28 @@ export function QuestPage({
               </Pressable>
             </View>
 
-            {saveError ? <Text style={styles.saveError}>{saveError}</Text> : null}
+            {bookmark.error === 'save' ? <Text style={styles.saveError} accessibilityRole="alert">couldn’t save — give it another go.</Text> : null}
+            {bookmark.error === 'read' ? <View>
+              <Text style={styles.saveError} accessibilityRole="alert">couldn’t check your saved log — try again.</Text>
+              <Pressable onPress={() => { void bookmark.check(); }} accessibilityRole="button" style={styles.savedLinkTarget}>
+                <Text style={styles.savedLink}>try again</Text>
+              </Pressable>
+            </View> : null}
+            {saved && uid ? (
+              confirmingUnsave ? <View style={styles.unsave} accessibilityLiveRegion="polite">
+                <Text style={styles.unsaveTitle}>remove from saved?</Text>
+                <Text style={styles.unsaveBody}>just this quest in your saved list. the post stays where it is, and you can save it again.</Text>
+                {bookmark.error === 'remove' ? <Text style={styles.saveError} accessibilityRole="alert">couldn’t confirm removal — try again to check.</Text> : null}
+                <Pressable onPress={() => { void bookmark.remove(); }} disabled={saving} accessibilityRole="button" accessibilityLabel="remove from saved" style={[styles.unsaveButton, saving && styles.savePillDisabled]}>
+                  <Text style={styles.saveLabel}>{saving ? 'removing…' : 'remove from saved'}</Text>
+                </Pressable>
+                {!bookmark.pendingRemoval ? <Pressable onPress={() => setRemoveSaveScope(null)} accessibilityRole="button" style={styles.savedLinkTarget}>
+                  <Text style={styles.savedLink}>keep it</Text>
+                </Pressable> : null}
+              </View> : <Pressable onPress={() => setRemoveSaveScope(saveScope)} accessibilityRole="button" style={styles.savedLinkTarget}>
+                <Text style={styles.savedLink}>remove from saved</Text>
+              </Pressable>
+            ) : null}
 
             {quest.handle ? (
               quest.authorId ? (
@@ -380,4 +379,10 @@ const styles = StyleSheet.create({
     marginTop: space.sm,
   },
   saveError: { ...type.secondary, color: color.error },
+  savedLinkTarget: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
+  savedLink: { ...type.dataLine, color: color.inkMuted, textDecorationLine: 'underline' },
+  unsave: { gap: space.md, borderTopWidth: 1, borderColor: color.rule, paddingTop: space.lg },
+  unsaveTitle: { ...type.listTitle, color: color.ink },
+  unsaveBody: { ...type.secondary, color: color.inkMuted },
+  unsaveButton: { minHeight: 48, borderRadius: layout.radiusButton, backgroundColor: color.ink, alignItems: 'center', justifyContent: 'center' },
 });

@@ -3,6 +3,46 @@
 For the *why* behind decisions, read `CLAUDE.md`, `DESIGN.md`, `SHELL_SPEC.md`, and the
 original `HANDOFF.md`. This file is the running "what do I do next" log — newest update first.
 
+## Update — 2026-12-11: retry-safe removal from saved, then explicit resave
+
+Owner said “keep building!” Added the missing bookmark-management path: open a saved quest,
+choose **remove from saved**, confirm or **keep it**, and explicitly save again afterwards.
+Read `SAVED_QUESTS.md` for the action/identity contract and limitations.
+
+- `unsaveQuest` deletes only the specified account/template bookmark under existing 005 RLS.
+  No new schema, grants, privileged RPC, post deletion or XP math. Source posts/photos,
+  completion counts, stamped ordinals and XP remain unchanged.
+- `useQuestSave` replaces QuestPage's unguarded save state with account/post scoping,
+  synchronous in-flight guards and request revisions. Old status reads cannot erase a newly
+  saved bookmark or resurrect a confirmed removal. Signing out/changing quests immediately
+  hides old save UI; leaving during template minting prevents the follow-on save. A minted
+  template is cached for unsave/resave without another mint.
+- Lost DELETE responses retain the stamp and an inline retry aimed at the same DELETE, not
+  a toggle. **keep it** is hidden once removal might have committed; cancelling at that point
+  would be misleading. Acknowledged removal drops the stamp and enables **save it** again.
+  Initial status-read failure is now visible inline with a read retry.
+- `saveChanges` distributes confirmed mutations across mounted completion pages for the same
+  account/template, invalidating older reads. No user-content/bookmark cache is retained.
+  Other accounts/templates are untouched; a later neighbouring resave does not reopen an old
+  local removal confirmation. The existing `/you` focus refresh clears its loaded saved log.
+- **Verified:** Jest **351/351 / 54 suites**, TypeScript clean; pgTAP **301/301 / 27 files**;
+  fresh production-export browser checks **30/30**, mobile + desktop. Four new cases drop
+  DELETE before/after commit, retry identical account/template filters, check the stamp and
+  already-mounted log clear, explicitly resave and reload, and inspect retained post/ordinal.
+  Fourteen new transactional SQL assertions cover own-row RLS, exact scope, retry/resave and
+  completion/XP history. Initial SQL-test CTE placement and browser URL assertions were fixed
+  (grid links carry valid zoom-coordinate query parameters), then the suites rerun cleanly.
+- Evidence: `.context/unsave-{jest-verified,tsc,pgtap-verified,e2e-verified}.log`; inspected
+  retry UI screenshot `.context/unsave-retry.png`. All browser-owned fixture rows/uploads were
+  cleaned by the runner. Local Supabase was already running and is left running; no reset.
+
+**Scope / next:** SaveStamp's existing date/animation behavior is unchanged. No offline queue,
+cross-device realtime sync or editor for bookmarks lacking any visible source post. Native
+interaction QA for unsave remains open, alongside earlier native restart/physical-camera/
+offline/Android/performance checks. No new dependencies, migration, hosted writes, version
+bump, push or deployment. The real-post-linked launch catalog remains intentionally empty,
+awaiting owner source material; hosted SMTP is also still service/owner-dependent.
+
 ## Update — 2026-12-09: author-only post removal + fresh, account-scoped logs
 
 Owner said “keep building.” The privacy page referred to deleting an individual post, but no

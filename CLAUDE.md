@@ -97,6 +97,10 @@ a decision recorded above:
 - **Post removal is soft and author-only.** Use `delete_post` (032), not direct table writes.
   Completion/ordinal/XP history remains. Uploaded photo links are not revoked by hiding a post;
   the confirmation/privacy copy must not imply otherwise. See `POST_REMOVAL.md`.
+- **Unsave is a bookmark removal, not a post deletion.** Keep retries aimed at the same
+  account/template DELETE, never a toggle; completion/XP history stays intact. The quest's
+  `useQuestSave` coordinates stale reads, identity changes and confirmed cross-page state.
+  See `SAVED_QUESTS.md`.
 - **Copy/voice:** lowercase, playful, blunt-but-kind (see mockups: "what's new",
   "could be cooler", "taking the scenic route!"). Match it in UI strings.
 

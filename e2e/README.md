@@ -64,13 +64,17 @@ This mode avoids live Metro rendering delays; assertions and backend calls are u
 - Author-only removal of a public/private completion: cancel the confirmation, remove it,
   drop the successful reply, retry the same ID, and return to an empty log. Owner/anonymous
   deep links become not-found; database checks preserve the completion count, ordinals and XP.
+- Remove a saved quest after cancelling once: drop the DELETE before/after commit, retry
+  the same account/template filters, check the stamp and already-mounted saved log clear,
+  explicitly save again, and reload the saved log. The source post and ordinal remain intact.
 - Reloading compose after a lost committed response, or a request dropped before it reaches
   Postgres, restores the same private submission. Checking reuses its exact ID and uploaded
   photo without the original picker blob, leaves one post/photo and 50 XP, then clears the
   reminder. Both cases run at mobile and desktop sizes.
 
-Response-loss scenarios call through to the real backend before aborting the browser reply;
-they do not stub a successful API result. See `PHOTO_POSTING.md` for the retry/cleanup contract.
+After-commit response-loss scenarios call through to the real backend before aborting the
+browser reply; before-commit cases abort without sending the operation. Neither stubs a
+successful API result. See `PHOTO_POSTING.md` and `SAVED_QUESTS.md` for the retry contracts.
 
 Each test creates unique accounts, templates and posts. Teardown removes only that test's
 rows and uploaded objects; it never resets the database or edits existing seed data. Privileged
