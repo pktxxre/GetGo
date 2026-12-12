@@ -5,7 +5,7 @@ import type { FeedItem } from '../lib/feed';
 const mockPosts = jest.fn();
 const mockSaved = jest.fn();
 jest.mock('../lib/feed', () => ({
-  fetchUserPostsPage: async (...args: any[]) => ({ items: await mockPosts(...args), next: null }), fetchSavedQuests: (...args: any[]) => mockSaved(...args),
+  fetchUserPostsPage: async (...args: any[]) => ({ items: await mockPosts(...args), next: null }), fetchSavedQuestsPage: async (...args: any[]) => ({ items: await mockSaved(...args), next: null }),
 }));
 import { useUserPosts } from '../hooks/useUserPosts';
 import { useSavedQuests } from '../hooks/useSavedQuests';
@@ -83,4 +83,25 @@ it('a saved focus refresh updates its representative source post and survives of
 it('still loads when effects are replayed by StrictMode', async () => {
   const { result } = renderHook(() => useUserPosts('u1'), { wrapper: ({ children }: { children: ReactNode }) => <StrictMode>{children}</StrictMode> });
   await waitFor(() => expect(result.current.status).toBe('ready'));
+});
+
+it('pages saves by bookmark cursor while retaining laziness and hiding every page on account changes', async () => {
+  const c = { id: 'bookmark-boundary', createdAt: '2026-12-12T12:00:00.654321Z' };
+  // Override the normal nonpaged test stub to expose the saved-page API's real contract.
+  const feed = require('../lib/feed');
+  const paged = jest.spyOn(feed, 'fetchSavedQuestsPage');
+  paged.mockResolvedValueOnce({ items: [item('source-first')], next: c })
+    .mockResolvedValueOnce({ items: [item('source-older')], next: null });
+  const { result, rerender } = renderHook(({ uid, enabled }: { uid: string; enabled: boolean }) => useSavedQuests(uid, enabled), { initialProps: { uid: 'u1', enabled: false } });
+  expect(paged).not.toHaveBeenCalled();
+  rerender({ uid: 'u1', enabled: true });
+  await waitFor(() => expect(result.current.hasMore).toBe(true));
+  await act(async () => { await result.current.loadMore(); });
+  expect(result.current.items.map((row) => row.id)).toEqual(['source-first', 'source-older']);
+  expect(paged).toHaveBeenLastCalledWith('u1', { after: c });
+  rerender({ uid: 'u2', enabled: false });
+  expect(result.current.items).toEqual([]);
+  expect(result.current.hasMore).toBe(false);
+  expect(result.current.status).toBe('idle');
+  paged.mockRestore();
 });

@@ -96,6 +96,12 @@ settings visit cannot restore the signed-out identity. Mobile and desktop run bo
 
 ## Results and limitations
 
+`saved-pages.spec.ts` continues through saved-bookmark tuples, skipping 45 newer unavailable
+sources and limiting a 1,005-redo template to one visible representative. It checks offline
+retry, resave around the cursor, private-own source access, saved-date correctness, unsave/
+loaded-window refresh, and an honest empty state with retained bookmarks. Extra fixtures
+register cleanup as a dependent fixture so it runs before shared account teardown on timeout.
+
 `post-pages.spec.ts` exercises time-feed/profile continuation across identical microsecond
 timestamps, offline page retry, insertion/removal between pages and loaded-window focus refresh.
 It also reaches an older private post in the owner's log. Only synthetic test-owned fixture

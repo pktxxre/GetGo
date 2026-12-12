@@ -111,7 +111,7 @@ describe('YouScreen (self profile)', () => {
     mockSaved = { items: [], status: 'ready', reload: savedReload };
     render(<YouScreen />);
     fireEvent.press(screen.getByText('saved'));
-    expect(screen.getByText('NOTHING SAVED YET')).toBeTruthy();
+    expect(screen.getByText('NO SAVED QUESTS TO SHOW')).toBeTruthy();
   });
 
   it('signed-out renders the auth sheet, not the grid', () => {

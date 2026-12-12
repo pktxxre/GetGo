@@ -100,6 +100,9 @@ a decision recorded above:
 - **Saved dates come from the bookmark row.** Use `saves.created_at`, not the device clock,
   for SaveStamp. Ignore-duplicate save retries preserve the original timestamp; confirm it
   with a scoped read before stamping. An explicit resave after removal gets a new date.
+- **Saved pagination follows bookmarks, not posts.** Use the save's timestamp/ID cursor.
+  Visible-source inner joins precede the root limit; limit source posts per template so one
+  popular quest cannot crowd out another. Hidden sources don't delete saves. See `SAVED_QUESTS.md`.
 - **Unsave is a bookmark removal, not a post deletion.** Keep retries aimed at the same
   account/template DELETE, never a toggle; completion/XP history stays intact. The quest's
   `useQuestSave` coordinates stale reads, identity changes and confirmed cross-page state.

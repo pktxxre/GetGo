@@ -48,6 +48,35 @@ The SaveStamp animation is unchanged. This work does not add offline queues, cro
 realtime synchronization or an editor for bookmarks whose template has no visible source post.
 No automatic background save/removal is introduced.
 
+## Older saves and source visibility
+
+The saved tab now offers **load more** in save order, not source-post order. Pages hold up to
+40 visible saved quests, with one extra row as lookahead. Continuation uses the bookmark's
+`saves.created_at DESC, saves.id DESC` tuple and preserves the wire timestamp's microseconds.
+The tile still opens a post ID; that post is never used as the bookmark cursor. Re-saving an
+earlier bookmark does not shift an offset or consume a later page slot.
+
+`fetchSavedQuestsPage` uses one ordinary PostgREST query against `saves`, explicitly filtered
+to the owner under existing RLS. Nested `quest_templates!inner → posts!inner` joins require a
+visible source before the root limit/lookahead. Templates with only private, deleted, blocked
+or missing sources do not prevent older visible saves from being reached. The post embed is
+ordered by completion ordinal, then ID, and limited to **one per template**. A popular template
+cannot consume the overall response budget and obscure another template's visible fallback.
+The lowest-ordinal visible post supplies the real photograph; the canonical template title
+and no-rarity saved-tile presentation are unchanged. Own private sources remain visible to
+their owner. The old array API delegates to this query for one-batch callers.
+
+The existing lazy/account-scoped loader supplies page retries, deduplication and atomic
+loaded-window focus refresh (see `POST_PAGINATION.md`). Failed continuation retains the grid
+and retries the same bookmark tuple. Returning after an unsave refreshes all opened pages,
+not just the first 40. Changing account clears every loaded page and its cursor.
+
+The empty state says **no saved quests to show**, with **saved quests appear here while a post
+is available to you.** It does not claim that no bookmarks exist when their sources are hidden.
+Those bookmarks are retained, not automatically deleted. Managing a bookmark without any
+visible source remains outside this screen's current controls. No schema/RLS/grants, new RPC,
+background mutation, offline queue or cross-device realtime synchronization was added.
+
 ## Verification
 
 ```sh
@@ -82,3 +111,19 @@ No SQL changed; pgTAP was not rerun (the prior 301-test result remains the lates
 Logs: `.context/save-date-jest.log`, `.context/save-date-{tsc,e2e}-verified.log`.
 Inspected historical-date screenshot: `.context/save-date-persisted.png`. Native date-flow QA
 is still separate.
+
+`e2e/saved-pages.spec.ts` creates only synthetic local fixtures: 43 visible saves behind 45
+newer unavailable sources, an own-private source, a hidden origin with a visible fallback at
+ordinal 2001, and another template with 1,005 visible redos. Actual browser queries must return
+one source per bookmark and continue in save order. The test exhausts transport retries,
+resaves an earlier bookmark, reaches all visible saves, opens the older private source with
+its real saved-date stamp, unsaves it, and refreshes both loaded pages. Finally every remaining
+source is hidden and the truthful empty state appears while bookmarks still exist. Mobile and
+desktop run the same case. A dependent cleanup fixture runs before shared account teardown;
+its ID-scoped cleanup is idempotent and also runs from the body's `finally`.
+
+Verified saved pagination 2026-12-12: **426 unit tests / 60 suites**, **58 full-suite browser
+checks**, clean TypeScript. Logs: `.context/saved-pages-jest.log`,
+`.context/saved-pages-{tsc,e2e}-verified.log`. Inspected retry screenshot:
+`.context/saved-pages-retry.png`. No SQL changed; pgTAP not rerun (prior 301-test DB result).
+Native interaction/large-log performance QA remains open.

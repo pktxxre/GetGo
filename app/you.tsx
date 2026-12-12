@@ -214,7 +214,7 @@ export default function YouScreen() {
                   status={isSaved ? saved.status : quests.status}
                   reload={isSaved ? saved.reload : quests.reload}
                   isSaved={isSaved}
-                  paging={!isSaved && i === active ? quests : undefined}
+                  paging={i === active ? (isSaved ? saved : quests) : undefined}
                 />
               )}
             </View>

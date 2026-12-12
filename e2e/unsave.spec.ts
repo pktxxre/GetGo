@@ -44,7 +44,7 @@ for (const dropped of ['before', 'after'] as const) {
     expect(filters.get('template_id')).toBe(`eq.${quest.templateId}`);
     expect(filters.get('user_id')).toMatch(/^eq\.[0-9a-f-]{36}$/);
     await page.getByRole('button', { name: 'go back', exact: true }).first().click();
-    await expect(page.getByText('NOTHING SAVED YET', { exact: true })).toBeVisible();
+    await expect(page.getByText('NO SAVED QUESTS TO SHOW', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: quest.title, exact: true })).toHaveCount(0);
     // Resave is a new, explicit action, not the result of retrying an uncertain DELETE.
     await page.goto(`/quest/${quest.id}`);

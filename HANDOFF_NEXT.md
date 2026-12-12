@@ -3,6 +3,54 @@
 For the *why* behind decisions, read `CLAUDE.md`, `DESIGN.md`, `SHELL_SPEC.md`, and the
 original `HANDOFF.md`. This file is the running "what do I do next" log — newest update first.
 
+## Update — 2026-12-12: saved bookmarks continue past hidden sources and the first 40
+
+Owner said “keep building!” Added saved-log **load more**, in newest-save order. Read
+`SAVED_QUESTS.md` (Older saves and source visibility) for the read/continuation contract.
+
+- `fetchSavedQuestsPage` uses one owned `saves` query under existing RLS, with nested
+  `quest_templates!inner → posts!inner`. Visible-source existence is applied before the root
+  40-row limit/lookahead, so newer hidden bookmarks cannot conceal older available quests.
+  The source embed orders by ordinal then ID and limits to one **per template**, avoiding the
+  old cross-template response truncation when a popular quest has many completion posts.
+- Continuation belongs to the bookmark's timestamp + ID (microseconds preserved), never its
+  source post. Tiles still use the template title and lowest-ordinal visible source/photo,
+  without rarity red; own private sources remain available. The old array API delegates to
+  this query instead of retaining the older two-query implementation.
+- `useSavedQuests` reuses the already-tested lazy, viewer-scoped page loader and atomic
+  loaded-window refresh. `/you` now exposes continuation for either selected log tab. Offline
+  page retries retain the grid/cursor. Returning after unsaving refreshes all opened pages.
+  Empty copy is **no saved quests to show** / **saved quests appear here while a post is
+  available to you.**, which is honest when unavailable sources leave bookmarks intact.
+- **Unit verification:** **426/426 / 60 suites**, clean TypeScript. New query checks cover
+  nested joins, per-template limits, ordinal/ID ordering, bookmark rather than post cursor,
+  microseconds, errors and malformed cursors; a saved-hook case checks lazy continuation and
+  clearing all pages on account change. Shared pager/refresh/privacy regressions still pass.
+- Both new browser cases passed against a fresh local export: 43 visible saves behind 45
+  newer private/deleted/missing sources, an own-private source, a hidden origin with visible
+  fallback ordinal 2001 and another template with 1,005 visible redos. Actual app/RLS queries
+  return one source each, retry a GET outage, resave around the cursor, open the older private
+  quest with its stored-date stamp, unsave it and refresh both pages. Finally every remaining
+  source is hidden: the honest empty state appears while bookmarks still exist. Full fresh-
+  export browser regression suite **58/58** passed, mobile + desktop. Logs:
+  `.context/saved-pages-jest.log`, `.context/saved-pages-{tsc,e2e}-verified.log`. Inspected
+  `.context/saved-pages-retry.png`. Test-owned fixture rows/uploads cleaned; no reset; local
+  Supabase left running.
+- Initial test corrections: detail displays the canonical template title, not the source
+  title. Desktop auto-scroll also moved the horizontal pager back while seeking the footer;
+  the test now explicitly scrolls the saved panel and checks viewport visibility before real
+  clicks (no forced clicks). A timeout raced parent account cleanup; added a dependent cleanup
+  fixture before the shared scenario, plus idempotent body-finally cleanup. Exact leftover
+  test-owned auth/base rows from that failed run were cleaned and their absence verified.
+  No reset or user data cleanup was performed.
+
+**Scope / next:** no migration/RLS/grants, new dependencies or privileged RPC, persistent cache,
+offline queue, realtime sync, XP/completion-history mutation, hosted write, version bump,
+push or deployment. pgTAP not rerun (SQL unchanged; latest remains 301 tests). Native UI/large-log
+performance QA remains separate. Bookmarks lacking any visible source are retained but are
+not independently editable here yet. Nearby still has its older 40-row cap; ranking labels
+remain placeholders. Real completed-post catalog supply and hosted SMTP remain owner-dependent.
+
 ## Update — 2026-12-12: older time-feed and completed-profile posts stay reachable
 
 Owner said “lets keep it going,” then resumed after an accidental interruption. Added explicit

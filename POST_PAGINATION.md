@@ -24,9 +24,9 @@ The existing popular/rarest labels still show the time feed; this does not imple
 ## Loaded content and refresh
 
 `usePostList` accepts either a page or an unpaginated array. Only page results have a cursor.
-The same loader still handles nearby and saved queries without changing their data contracts.
-Their existing 40-row limits remain; saved representative-post resolution and nearby distance
-ordering need their own continuation design.
+The same loader now pages saved quests using bookmark tuples and a bounded visible-source
+query (see `SAVED_QUESTS.md`). Nearby remains an unpaginated array with its existing 40-row
+limit; distance ordering still needs its own continuation design.
 
 Loading more never replaces ready photos with placeholders. Duplicate taps share an in-flight
 guard; replies are deduplicated by post ID. Failure keeps the loaded rows and continuation,
