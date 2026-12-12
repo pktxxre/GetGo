@@ -273,7 +273,7 @@ export function QuestPage({
             {/* The ticket stub: hard corners and a 1px rule, deliberately not softened. */}
             <View style={styles.stampWrap}>
               <StampBlock effort={quest.effort} nerve={quest.nerve} costPence={quest.costPence} ordinal={quest.ordinal} />
-              {saved ? <SaveStamp questId={quest.id} /> : null}
+              {bookmark.savedAt ? <SaveStamp questId={quest.id} date={new Date(bookmark.savedAt)} /> : null}
             </View>
 
             {quest.caption ? <Text style={styles.caption}>{quest.caption}</Text> : null}

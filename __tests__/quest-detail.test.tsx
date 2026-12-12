@@ -18,12 +18,12 @@ jest.mock('../hooks/useQuest', () => ({ useQuest: () => mockQuestState }));
 let mockSession: any;
 jest.mock('../lib/auth', () => ({ useSession: () => mockSession }));
 
-const mockSaveQuest = jest.fn().mockResolvedValue(undefined);
-const mockIsSaved = jest.fn().mockResolvedValue(false);
+const mockSaveQuest = jest.fn().mockResolvedValue('2026-08-12T12:00:00Z');
+const mockSavedAt = jest.fn().mockResolvedValue(null);
 const mockMint = jest.fn().mockResolvedValue('minted-t9');
 jest.mock('../lib/saves', () => ({
   saveQuest: (...a: any[]) => mockSaveQuest(...a),
-  isSaved: (...a: any[]) => mockIsSaved(...a),
+  getSavedAt: (...a: any[]) => mockSavedAt(...a),
   mintTemplateFromPost: (...a: any[]) => mockMint(...a),
 }));
 
@@ -72,7 +72,7 @@ beforeEach(() => {
   reload.mockClear();
   mockReplace.mockClear();
   mockSaveQuest.mockClear();
-  mockIsSaved.mockClear();
+  mockSavedAt.mockClear();
   mockMint.mockClear();
   mockPush.mockClear();
   mockCast.mockClear();

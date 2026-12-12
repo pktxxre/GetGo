@@ -97,6 +97,9 @@ a decision recorded above:
 - **Post removal is soft and author-only.** Use `delete_post` (032), not direct table writes.
   Completion/ordinal/XP history remains. Uploaded photo links are not revoked by hiding a post;
   the confirmation/privacy copy must not imply otherwise. See `POST_REMOVAL.md`.
+- **Saved dates come from the bookmark row.** Use `saves.created_at`, not the device clock,
+  for SaveStamp. Ignore-duplicate save retries preserve the original timestamp; confirm it
+  with a scoped read before stamping. An explicit resave after removal gets a new date.
 - **Unsave is a bookmark removal, not a post deletion.** Keep retries aimed at the same
   account/template DELETE, never a toggle; completion/XP history stays intact. The quest's
   `useQuestSave` coordinates stale reads, identity changes and confirmed cross-page state.

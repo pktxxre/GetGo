@@ -21,12 +21,17 @@ export async function mintTemplateFromPost(postId: string): Promise<string> {
   return data as string;
 }
 
-/** Idempotent: saving twice is a no-op (unique user_id+template_id). Returns nothing on success. */
-export async function saveQuest(userId: string, templateId: string): Promise<void> {
+/** Idempotent: saving twice preserves the existing row AND its original server date.
+ * DO NOTHING returns no row on conflict, so read back after either insert or retry. A failed
+ * confirmation remains retryable; never manufacture a date from the device clock. */
+export async function saveQuest(userId: string, templateId: string): Promise<string> {
   const { error } = await supabase
     .from('saves')
     .upsert({ user_id: userId, template_id: templateId }, { onConflict: 'user_id,template_id', ignoreDuplicates: true });
   if (error) throw error;
+  const savedAt = await getSavedAt(userId, templateId);
+  if (!savedAt) throw new Error('Could not confirm the saved quest.');
+  return savedAt;
 }
 
 /** Idempotent removal of only this user's bookmark. The own-row DELETE policy is in 005. */
@@ -35,13 +40,18 @@ export async function unsaveQuest(userId: string, templateId: string): Promise<v
   if (error) throw error;
 }
 
-/** Whether this user has already saved this template — drives the stamp being present on load. */
-export async function isSaved(userId: string, templateId: string): Promise<boolean> {
-  const { count, error } = await supabase
+/** The bookmark's server timestamp, or null if absent. RLS and both filters scope the read. */
+export async function getSavedAt(userId: string, templateId: string): Promise<string | null> {
+  const { data, error } = await supabase
     .from('saves')
-    .select('*', { count: 'exact', head: true })
+    .select('created_at')
     .eq('user_id', userId)
-    .eq('template_id', templateId);
+    .eq('template_id', templateId)
+    .maybeSingle();
   if (error) throw error;
-  return (count ?? 0) > 0;
+  if (!data) return null;
+  if (typeof data.created_at !== 'string' || !Number.isFinite(Date.parse(data.created_at))) {
+    throw new Error('Invalid saved quest date.');
+  }
+  return data.created_at;
 }

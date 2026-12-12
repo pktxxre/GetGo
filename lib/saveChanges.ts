@@ -1,4 +1,6 @@
-export type SaveChange = { userId: string; templateId: string; saved: boolean };
+export type SaveChange = { userId: string; templateId: string } & (
+  { saved: true; savedAt: string } | { saved: false }
+);
 const listeners = new Set<(change: SaveChange) => void>();
 
 /** Bookmarks target templates: neighbouring completion pages must share confirmed changes.

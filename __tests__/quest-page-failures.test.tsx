@@ -17,7 +17,7 @@ jest.mock('../lib/auth', () => ({ useSession: () => mockSession }));
 const mockSaveQuest = jest.fn();
 jest.mock('../lib/saves', () => ({
   saveQuest: (...a: any[]) => mockSaveQuest(...a),
-  isSaved: jest.fn().mockResolvedValue(false),
+  getSavedAt: jest.fn().mockResolvedValue(null),
   mintTemplateFromPost: jest.fn().mockResolvedValue('minted'),
 }));
 
@@ -63,7 +63,7 @@ beforeEach(() => {
 
 describe('QuestPage save failure', () => {
   it('shows the inline failure copy, re-enables `save it`, and a retry succeeds', async () => {
-    mockSaveQuest.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(undefined);
+    mockSaveQuest.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce('2026-08-12T12:00:00Z');
     render(<QuestPage postId="p1" />);
 
     fireEvent.press(screen.getByLabelText('save it'));

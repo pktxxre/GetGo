@@ -28,9 +28,25 @@ save it again afterwards. The already-mounted saved log refreshes on return (032
 - Initial saved-state read failures have an inline read retry. Saving remains idempotent and
   available during the initial read; a late response cannot overwrite that explicit action.
 
-The existing SaveStamp animation/date behavior is unchanged. This work does not add offline
-queues, cross-device realtime synchronization or an editor for bookmarks whose template has
-no visible source post. No automatic background save/removal is introduced.
+## Saved dates
+
+The stamp uses the bookmark's stored `saves.created_at`, not the device's current time.
+Reopening an old save, retrying a save, or viewing a different completion of the same template
+keeps that original timestamp. After confirmed removal, an explicit resave creates a new row
+and receives a new server timestamp. The display remains `SAVED · 12 AUG`, interpreted in the
+viewer's local timezone; no timezone or year format change is introduced.
+
+`getSavedAt` reads only `created_at`, filtered by both account and template under existing RLS.
+`saveQuest` keeps the ignore-duplicate upsert, then reads the timestamp back: a conflicting
+DO NOTHING does not return the pre-existing row. If either the write acknowledgement or date
+confirmation fails, the inline save retry stays available and no speculative dated stamp is
+shown. Retrying the same upsert preserves the existing row/date. A missing/invalid confirmation
+is an error, never a fallback to today's date. Confirmed same-template events carry the date
+to neighbouring pages; dates clear on removal/account changes with the bookmark state.
+
+The SaveStamp animation is unchanged. This work does not add offline queues, cross-device
+realtime synchronization or an editor for bookmarks whose template has no visible source post.
+No automatic background save/removal is introduced.
 
 ## Verification
 
@@ -55,3 +71,14 @@ for this new control remains a separate release check.
 Verified 2026-12-11: **351 unit tests / 54 suites**, **301 pgTAP tests / 27 files**, **30 browser
 checks** and clean TypeScript. Logs: `.context/unsave-{jest-verified,tsc,pgtap-verified,e2e-verified}.log`.
 Inspected retry screenshot: `.context/unsave-retry.png`.
+
+`e2e/save-date.spec.ts` backdates only its own disposable bookmark, reopens it twice and
+checks the historical visible/accessibility date. It then removes/resaves, loses either
+the committed write response or the date confirmation, retries, and verifies the actual
+stored timestamp is unchanged with exactly one row. Both mobile and desktop run each case.
+
+Verified 2026-12-12: **377 unit tests / 55 suites**, **42 browser checks** and clean TypeScript.
+No SQL changed; pgTAP was not rerun (the prior 301-test result remains the latest DB run).
+Logs: `.context/save-date-jest.log`, `.context/save-date-{tsc,e2e}-verified.log`.
+Inspected historical-date screenshot: `.context/save-date-persisted.png`. Native date-flow QA
+is still separate.

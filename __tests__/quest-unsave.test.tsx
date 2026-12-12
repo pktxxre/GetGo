@@ -6,7 +6,7 @@ let mockUid: string | undefined = 'u1';
 jest.mock('../lib/auth', () => ({ useSession: () => ({ session: mockUid ? { user: { id: mockUid } } : null }) }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn() } }));
 jest.mock('../lib/saves', () => ({
-  isSaved: (...args: any[]) => mockRead(...args), saveQuest: (...args: any[]) => mockSave(...args),
+  getSavedAt: (...args: any[]) => mockRead(...args), saveQuest: (...args: any[]) => mockSave(...args),
   unsaveQuest: (...args: any[]) => mockRemove(...args), mintTemplateFromPost: jest.fn(),
 }));
 jest.mock('../lib/ratings', () => ({ fetchMyRating: jest.fn().mockResolvedValue(null) }));
@@ -19,8 +19,8 @@ import { QuestPage } from '../components/quest/QuestPage';
 import { publishSaveChange } from '../lib/saveChanges';
 
 beforeEach(() => {
-  mockUid = 'u1'; mockRead.mockReset().mockResolvedValue(true);
-  mockSave.mockReset().mockResolvedValue(undefined); mockRemove.mockReset().mockResolvedValue(undefined);
+  mockUid = 'u1'; mockRead.mockReset().mockResolvedValue('2026-08-12T12:00:00Z');
+  mockSave.mockReset().mockResolvedValue('2026-12-12T12:00:00Z'); mockRemove.mockReset().mockResolvedValue(undefined);
 });
 
 it('asks explicitly, cancels without changing the saved stamp, then removes and permits resave', async () => {
@@ -29,18 +29,20 @@ it('asks explicitly, cancels without changing the saved stamp, then removes and 
   expect(screen.getByText('remove from saved?')).toBeTruthy();
   expect(mockRemove).not.toHaveBeenCalled();
   fireEvent.press(screen.getByText('keep it'));
-  expect(screen.getByText(/^SAVED · /)).toBeTruthy();
+  expect(screen.getByText('SAVED · 12 AUG')).toBeTruthy();
+  expect(screen.getByLabelText('saved 12 AUG')).toBeTruthy();
   fireEvent.press(screen.getByText('remove from saved'));
   fireEvent.press(screen.getByText('remove from saved'));
   await waitFor(() => expect(screen.queryByText(/^SAVED · /)).toBeNull());
   expect(screen.getByText('quiet corner')).toBeTruthy();
   expect(mockRemove).toHaveBeenCalledWith('u1', 't1');
   // A resave on a neighbouring completion must not reopen an old confirmation here.
-  act(() => publishSaveChange({ userId: 'u1', templateId: 't1', saved: true }));
+  act(() => publishSaveChange({ userId: 'u1', templateId: 't1', saved: true, savedAt: '2026-08-12T12:00:00Z' }));
   expect(screen.queryByText('remove from saved?')).toBeNull();
   act(() => publishSaveChange({ userId: 'u1', templateId: 't1', saved: false }));
   fireEvent.press(screen.getByLabelText('save it'));
   expect(await screen.findByText('saved')).toBeTruthy();
+  expect(screen.getByText('SAVED · 12 DEC')).toBeTruthy();
   expect(screen.queryByText('remove from saved?')).toBeNull();
 });
 

@@ -85,6 +85,11 @@ rows and uploaded objects; it never resets the database or edits existing seed d
 SQL is used for fixture setup/cleanup and persistence assertions, **not** to claim RLS security
 coverage. RLS assertions remain in the pgTAP suite. Captured test emails remain in local Mailpit.
 
+`save-date.spec.ts` checks historical saved stamps on reload, explicit removal/resave, and
+lost write/date-confirmation responses. It compares the retried bookmark's actual timestamp
+to its first commit, so a duplicate save cannot quietly redate the stamp. Only a disposable
+test-owned bookmark is backdated for the historical-date precondition.
+
 ## Results and limitations
 
 Reports, failure screenshots, traces and completed-post screenshots live under `.context/`.

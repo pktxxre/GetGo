@@ -3,6 +3,38 @@
 For the *why* behind decisions, read `CLAUDE.md`, `DESIGN.md`, `SHELL_SPEC.md`, and the
 original `HANDOFF.md`. This file is the running "what do I do next" log — newest update first.
 
+## Update — 2026-12-12: saved stamps retain the bookmark's actual date
+
+Owner said “keep building please.” Fixed a concrete stamped-fact error: old bookmarks were
+rendered with `new Date()` on every visit because saved-state reads returned only a boolean.
+
+- `getSavedAt` now reads the exact account/template bookmark's `created_at` under existing RLS.
+  Missing row means unsaved; query errors or malformed dates remain errors, not today's date.
+- `saveQuest` still inserts with ignore-duplicate upsert, then reads back the server timestamp.
+  This also works when a duplicate insert returns no row. Lost write acknowledgements or date
+  confirmations leave an explicit retry; repeating the upsert cannot replace the original date.
+- `useQuestSave` carries the timestamp as the source of saved state. Removal/account changes
+  clear it, uncertain removal retains it, and confirmed same-template events share the date
+  with mounted neighbouring pages. An explicit resave after deletion gets a new row/date.
+- SaveStamp now requires its date. The existing local-time `SAVED · 12 AUG` format, motion,
+  tilt, colours and layout are unchanged. See `SAVED_QUESTS.md` for the contract.
+- **Verified:** Jest **377/377 / 55 suites**, clean TypeScript, freshly exported production-web
+  checks **42/42**, mobile + desktop. New browser cases
+  backdate only test-owned bookmarks, reopen them twice, remove/resave, drop either a committed
+  write response or all date-confirmation transport retries, then verify one retained row and
+  exactly the original committed timestamp after explicit retry and reload. The first test
+  attempt dropped only one GET; the SDK transparently retried it, correctly recovered, and
+  never showed an error. Corrected the test's outage model, not the production SDK behavior.
+  Then reran the complete browser suite cleanly. Logs: `.context/save-date-jest.log`,
+  `.context/save-date-{tsc,e2e}-verified.log`. Inspected screenshot:
+  `.context/save-date-persisted.png`. Test-owned rows/uploads cleaned; no reset; local Supabase
+  left running.
+
+**Scope / next:** no migration/RLS/grant/XP/media changes, new dependencies, offline queue,
+cross-device realtime sync, hosted writes, version bump, push or deployment. pgTAP not rerun
+(SQL unchanged; latest DB run remains 301 tests). Native verification for this date flow is
+still open, as are earlier release gates and owner-supplied real launch-catalog sources.
+
 ## Update — 2026-12-11: viewer isolation for loaded rows and frozen photo previews
 
 Owner said “keep it building.” Found that server RLS did not invalidate already-rendered
