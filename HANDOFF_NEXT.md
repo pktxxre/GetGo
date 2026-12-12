@@ -3,6 +3,59 @@
 For the *why* behind decisions, read `CLAUDE.md`, `DESIGN.md`, `SHELL_SPEC.md`, and the
 original `HANDOFF.md`. This file is the running "what do I do next" log — newest update first.
 
+## Update — 2026-12-12: author profiles refresh their full window and block preference on return
+
+Owner said “keep it coming! … keep building.” Fixed the byline-profile freshness gap without
+changing the shared post loader or backend. Read `AUTHOR_PROFILES.md` for the lifecycle contract.
+
+- Author profiles now quiet-refresh on navigation focus, skipping the initial focus separately
+  for each viewer + author. Returning to an 80-post browse revalidates both opened pages with
+  fresh cursors, atomically; a failed later page retains all old rows AND the old continuation.
+  Normal quiet preference reads add no checking line or layout shift to the loaded grid.
+- Owned block preferences refresh alongside posts, wait for auth restoration, and are not read
+  for anonymous/self profiles. Initial unknown state is no longer silently assumed unblocked.
+  Read failures offer **couldn’t check your block preference — try again.**, preserve any last
+  confirmed block, and do not masquerade as **no quests yet**. Inline retry checks the preference
+  and quietly refreshes posts; a full post-error retry retries both initial reads. Confirmed
+  block controls remain accessible even if only the post query failed.
+- Reads and writes share a version guard. Late lookups cannot undo a mutation; focus does not
+  start a preference lookup during an in-flight block/unblock. Viewer/author/unmount changes
+  reject stale results; A→B→A no longer leaves a new A check stalled behind an abandoned write.
+  Existing idempotent mutation operations and their failure copy are unchanged.
+- A blocked profile links directly to the existing owned **manage blocked accounts** screen.
+  Its Back control returns to that mounted profile, and the focus refresh reconciles changes.
+  All block/confirmation/manager/retry targets on the profile now meet the 44pt floor.
+- Only a focused author profile publishes its grid (or `[]` when blocked) to the ambient quest
+  carousel. Reads finishing after blur can update that profile, but cannot overwrite another
+  foreground screen's ordering. Return republishes the latest cached list before revalidation.
+- **Unit verification:** **459/459 / 64 suites**, clean TypeScript. Twelve new component cases
+  cover focus/read retry and initial unknown copy, block changes/failed reads, read-write order,
+  scope ABA, auth restoration, late unmounted outcomes, manager navigation and blurred publishing.
+  Existing viewer/pagination/auth/mutation regression cases remain green. Logs:
+  `.context/author-refresh-jest-final.log`, `.context/author-refresh-tsc-final.log`.
+- New real-local-backend browser cases passed both layouts, together with the existing blocked
+  manager and cross-tab privacy cases (**18/18** targeted). One case opens 80/83 synthetic author
+  posts, removes an early AND cursor row and inserts a newer row while viewing a quest. All GET
+  retries on refresh page two fail; the old window stays intact, not a partially fresh head.
+  A later return revalidates both pages and reaches the visible end, excluding private/deleted
+  distractors. The second case really blocks through another tab's profile UI, returns to the
+  cached blocked profile, opens its manager, really unblocks there, then returns during a lost
+  preference read. The confirmed old block stays hidden/explicitly retryable until a same-filter
+  retry restores public posts. Source completion remains live. Extra exact fixture IDs use
+  dependent cleanup before parent account teardown. No reset; local Supabase left running.
+- Full final production-export browser suite **64/64** passed. Initial targeted export preceded
+  the final quiet-checking geometry and focus-only publishing adjustments; the full run includes
+  them. Browser logs `.context/author-refresh-e2e-{focused,final}.log`; screenshot
+  `.context/author-profile-preference-retry.png` (inspected). All test-owned rows/uploads cleaned.
+
+**Scope / next:** no migration/RLS/grants, new dependencies, persistent/offline cache, realtime
+cross-device/tab-visibility synchronization, XP/completion-history mutation, photo URL revocation,
+new launch supply, hosted writes, version bump, push or deployment. SQL unchanged, so pgTAP not
+rerun (latest remains 329/329). Native interaction/scroll-position/performance QA remains open.
+Useful next work: managing retained saves whose source posts are all unavailable, or native
+interaction QA. Real completed-post catalog photos and hosted SMTP still need the owner; do not
+invent editorial suggestions or completions.
+
 ## Update — 2026-12-12: Nearby continues from an exact, opted-in browsing origin
 
 Owner said “keep it coming! … keep building.” Added **load more** to Nearby and an explicit

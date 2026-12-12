@@ -96,6 +96,12 @@ settings visit cannot restore the signed-out identity. Mobile and desktop run bo
 
 ## Results and limitations
 
+`author-profile-refresh.spec.ts` returns to an 80-post author browse through a failed second
+refresh page, retains the complete old window, then revalidates it on a later return. It also
+changes a block through real UI in another tab, returns to the cached profile, unblocks via
+its manager link and retries a preference-read outage without assuming unblocked. Both layouts
+use the local backend and actual RLS; see `AUTHOR_PROFILES.md`.
+
 `nearby-pages.spec.ts` continues through exact distance ties, removes the cursor's post, retries
 an outage without recapturing GPS, opens an older own-private completion and refreshes the
 loaded window. Device movement alone retains the origin; explicit **update location** starts

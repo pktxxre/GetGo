@@ -56,3 +56,11 @@ TypeScript. After strengthening the feed-response assertion, all six affected br
 passed again against a fresh export. Logs: `.context/blocked-jest.log`, `.context/blocked-e2e.log`,
 `.context/blocked-{tsc,e2e-focused}-verified.log`. Inspected retry screenshot:
 `.context/blocked-unblock-retry.png`. No SQL changes; pgTAP not rerun (prior 301-test DB result).
+
+## Returning to a blocked profile
+
+Confirmed blocked author profiles now link directly to this manager. Back returns to the
+mounted profile, which refreshes its posts and owned block preference. If that preference read
+fails, its last confirmed block remains visible with an inline retry, rather than silently
+assuming unblocked or showing a false empty author. See `AUTHOR_PROFILES.md` for the ordering,
+focus and retry contract. Block/unblock writes and this manager's own pagination are unchanged.

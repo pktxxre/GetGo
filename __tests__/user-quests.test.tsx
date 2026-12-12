@@ -6,6 +6,7 @@ import type { FeedItem } from '../lib/feed';
 let mockParams: { id?: string; handle?: string };
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn() }),
+  useFocusEffect: () => {},
   useLocalSearchParams: () => mockParams,
 }));
 // Collapse the loading delay to a pass-through so the loading assertion is deterministic.
@@ -88,7 +89,7 @@ describe('UserQuests block control', () => {
     mockFetchIsBlocked.mockImplementationOnce(() => new Promise(() => {}));
     view.rerender(<UserQuests />);
     expect(screen.queryByText(/you blocked @theo/)).toBeNull();
-    expect(screen.getByText('block @theo')).toBeTruthy();
+    expect(screen.getByText('checking block preference…')).toBeTruthy();
   });
 
   it('does not apply an old block failure to a different viewer', async () => {

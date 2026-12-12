@@ -33,7 +33,8 @@ guard; replies are deduplicated by post ID. Failure keeps the loaded rows and co
 shows an inline retry, and retries the same cursor. A newer refresh supersedes an older page
 request, so a late reply cannot restore removed rows.
 
-Focus refresh keeps the loaded window: if two pages were opened, it refetches up to two pages
+Author profiles now participate in navigation-focus refresh, alongside the feed and own log
+(see `AUTHOR_PROFILES.md` for preference/read-error handling). Focus refresh keeps the loaded window: if two pages were opened, it refetches up to two pages
 from the head using newly returned cursors. It commits the refreshed window only once all
 required reads succeed (or the archive ends). Failure on any page preserves the old rows and
 cursor together, never a fresh first page joined to unchecked older data. Loading more is

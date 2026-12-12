@@ -123,6 +123,9 @@ a decision recorded above:
 - **Nearby continuation keeps its origin.** Use exact point/ID anchors under invoker RLS, not
   rounded distances, offsets or a cursor-row lookup. Only explicit **update location** reanchors
   a ready browse; page retries/focus reuse its opted-in coordinates. See `NEARBY_PAGINATION.md`.
+- **Author profiles refresh on return.** Quietly revalidate every opened page and the owned
+  block preference. Unknown/read-failed preferences are not assumed unblocked or falsely empty;
+  late reads cannot undo a mutation. See `AUTHOR_PROFILES.md`.
 - **Copy/voice:** lowercase, playful, blunt-but-kind (see mockups: "what's new",
   "could be cooler", "taking the scenic route!"). Match it in UI strings.
 
