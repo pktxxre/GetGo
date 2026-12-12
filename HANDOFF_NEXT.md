@@ -3,6 +3,40 @@
 For the *why* behind decisions, read `CLAUDE.md`, `DESIGN.md`, `SHELL_SPEC.md`, and the
 original `HANDOFF.md`. This file is the running "what do I do next" log — newest update first.
 
+## Update — 2026-12-12: ordered session restoration and retryable sign-out
+
+Owner said “keep building please.” Hardened the identity source after the viewer-cache work.
+Read `AUTH_SESSION.md` for the event, sign-out and verification contracts.
+
+- The provider previously ran `getSession()` beside an auth subscription. Controlled deferred
+  reads/events reproduced old startup data overwriting newer identities and restoration not
+  completing on a live event. Eight new checks failed against the old provider, also covering
+  sign-out errors that were silently ignored. This is a controlled ordering reproduction,
+  not a claim of a captured production incident.
+- `onAuthStateChange` is now the provider's single session source; the installed SDK emits
+  `INITIAL_SESSION` after persistence restoration. First authoritative event completes the
+  restoration gate. Later initial snapshots cannot rewind a live transition. Cleanup marks
+  the effect inactive and unsubscribes. OTP and fresh token events still propagate normally.
+- Provider sign-out now propagates SDK `{ error }`. Settings shows an inline retry and
+  **signing out…**, coalesces taps, and excludes simultaneous delete/sign-out. Existing SDK
+  default/global logout scope is unchanged; no silent offline/local-only fallback or optimistic
+  session wipe was added. The account-deletion backend/teardown contract is unchanged.
+- Settings content is keyed by account ID (not refreshed token). Old handles, confirmation,
+  errors and busy state cannot carry into another account; late abandoned UI actions cannot
+  navigate it. Cold signed-out settings still waits for restoration before redirecting.
+- **Verified:** unit tests **394/394 / 56 suites**, clean TypeScript, and fresh production-web
+  browser checks **46/46**, mobile + desktop.
+  New cases perform real OTP, drop logout before/after the server handles it, require inline
+  retry without false navigation, then retry and confirm cleared persisted auth plus cold
+  signed-out behavior at mobile and desktop sizes. Inspected `.context/sign-out-retry.png`.
+  Logs: `.context/auth-lifecycle-{before,jest,tsc,e2e}.log`. Test-owned fixture rows/uploads
+  cleaned by the runner; no reset; local Supabase left running.
+
+**Scope / next:** no SQL/RLS/grant/XP/media changes, dependency, hosted write, version bump,
+push or deployment. pgTAP not rerun (SQL unchanged; latest remains 301 tests). Native auth
+transition/gesture QA remains separate, along with earlier release gates. Launch catalog still
+requires owner-supplied real completed-post/photos; no editorial substitute was introduced.
+
 ## Update — 2026-12-12: saved stamps retain the bookmark's actual date
 
 Owner said “keep building please.” Fixed a concrete stamped-fact error: old bookmarks were

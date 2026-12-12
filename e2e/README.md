@@ -90,6 +90,10 @@ lost write/date-confirmation responses. It compares the retried bookmark's actua
 to its first commit, so a duplicate save cannot quietly redate the stamp. Only a disposable
 test-owned bookmark is backdated for the historical-date precondition.
 
+`sign-out.spec.ts` drops logout requests before/after the real server handles them, checks
+the inline retry without false navigation, then retries against Supabase and confirms a cold
+settings visit cannot restore the signed-out identity. Mobile and desktop run both cases.
+
 ## Results and limitations
 
 Reports, failure screenshots, traces and completed-post screenshots live under `.context/`.

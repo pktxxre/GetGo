@@ -104,6 +104,9 @@ a decision recorded above:
   account/template DELETE, never a toggle; completion/XP history stays intact. The quest's
   `useQuestSave` coordinates stale reads, identity changes and confirmed cross-page state.
   See `SAVED_QUESTS.md`.
+- **Auth events are the provider's session source.** Restore through `INITIAL_SESSION`, not
+  a competing startup read; newer live events win over late initial snapshots. Propagate SDK
+  sign-out errors so settings can retry without claiming success. See `AUTH_SESSION.md`.
 - **Cached reads belong to a viewer.** Key RLS-backed lists/details by viewer and target,
   not just the requested author/post. Drop rows and frozen carousel/photo previews immediately
   on sign-out/account change; an offline refresh may retain content only for the same viewer.

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -23,16 +23,31 @@ import { BackLink } from '../components/shell/BackLink';
  */
 export default function SettingsScreen() {
   const { session, initializing, signOut } = useSession();
-  const email = session?.user?.email ?? null;
+  // Reached from /you, but cold links must wait for auth restoration before redirecting.
+  useEffect(() => {
+    if (!initializing && !session) router.replace('/');
+  }, [session, initializing]);
+  if (initializing || !session) return null;
+
+  // Identity, confirmations, errors and in-flight actions belong to this account, not the
+  // route. Token refresh keeps the component; switching accounts discards the old lifetime.
+  return <AccountSettings key={session.user.id} email={session.user.email ?? null} signOut={signOut} />;
+}
+
+function AccountSettings({ email, signOut }: { email: string | null; signOut: () => Promise<void> }) {
   const insets = useSafeAreaInsets();
 
   const [handle, setHandle] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<'signOut' | 'delete' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [signOutError, setSignOutError] = useState(false);
+  const alive = useRef(true);
+  const flight = useRef(false);
+  const busy = busyAction !== null;
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   useEffect(() => {
-    if (!session) return;
     let live = true;
     fetchMyHandle()
       .then((h) => live && setHandle(h))
@@ -40,29 +55,37 @@ export default function SettingsScreen() {
     return () => {
       live = false;
     };
-  }, [session]);
-
-  // Reached only from /you (which is signed-in), but a cold deep link could land here signed-out.
-  // Wait for persisted auth before deciding: a reload starts with session=null even when signed in.
-  useEffect(() => {
-    if (!initializing && !session) router.replace('/');
-  }, [session, initializing]);
-  if (initializing || !session) return null;
+  }, []);
 
   const doSignOut = async () => {
-    await signOut();
-    router.replace('/');
+    if (!alive.current || flight.current) return;
+    flight.current = true;
+    setSignOutError(false);
+    setBusyAction('signOut');
+    try {
+      await signOut();
+      if (alive.current) router.replace('/');
+    } catch {
+      if (alive.current) setSignOutError(true);
+    } finally {
+      flight.current = false;
+      if (alive.current) setBusyAction(null);
+    }
   };
 
   const doDelete = async () => {
+    if (!alive.current || flight.current) return;
+    flight.current = true;
     setError(null);
-    setBusy(true);
+    setBusyAction('delete');
     try {
       await deleteAccount();
-      router.replace('/'); // signed out server-side + locally; the feed reads as anon again
+      if (alive.current) router.replace('/');
     } catch {
-      setError('couldn’t delete your account — give it another go.');
-      setBusy(false);
+      if (alive.current) setError('couldn’t delete your account — give it another go.');
+    } finally {
+      flight.current = false;
+      if (alive.current) setBusyAction(null);
     }
   };
 
@@ -85,9 +108,19 @@ export default function SettingsScreen() {
 
       <View style={styles.rule} />
 
-      <Pressable onPress={doSignOut} hitSlop={8} accessibilityRole="button">
-        <Text style={styles.action}>sign out</Text>
-      </Pressable>
+      <View style={styles.section}>
+        <Pressable
+          onPress={doSignOut}
+          hitSlop={8}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel="sign out"
+          style={busy && styles.deleteButtonDisabled}
+        >
+          <Text style={styles.action}>{busyAction === 'signOut' ? 'signing out…' : 'sign out'}</Text>
+        </Pressable>
+        {signOutError ? <Text style={styles.error} accessibilityRole="alert">couldn’t sign out — give it another go.</Text> : null}
+      </View>
 
       <View style={styles.rule} />
 
@@ -123,14 +156,14 @@ export default function SettingsScreen() {
             accessibilityRole="button"
             accessibilityLabel="delete my account for good"
           >
-            <Text style={styles.deleteLabel}>{busy ? 'deleting…' : 'delete it for good'}</Text>
+            <Text style={styles.deleteLabel}>{busyAction === 'delete' ? 'deleting…' : 'delete it for good'}</Text>
           </Pressable>
           <Pressable onPress={() => setConfirming(false)} hitSlop={8} disabled={busy} accessibilityRole="button">
             <Text style={styles.keep}>keep it</Text>
           </Pressable>
         </View>
       ) : (
-        <Pressable onPress={() => setConfirming(true)} hitSlop={8} accessibilityRole="button">
+        <Pressable onPress={() => setConfirming(true)} hitSlop={8} disabled={busy} accessibilityRole="button">
           <Text style={styles.danger}>delete account</Text>
         </Pressable>
       )}
