@@ -3,6 +3,49 @@
 For the *why* behind decisions, read `CLAUDE.md`, `DESIGN.md`, `SHELL_SPEC.md`, and the
 original `HANDOFF.md`. This file is the running "what do I do next" log — newest update first.
 
+## Update — 2026-12-12: older time-feed and completed-profile posts stay reachable
+
+Owner said “lets keep it going,” then resumed after an accidental interruption. Added explicit
+**load more** below the time feed, `/you`'s **quests** tab and author profiles. See
+`POST_PAGINATION.md` for continuation, refresh and scope contracts.
+
+- New `fetchFeedPage` / `fetchUserPostsPage` use 40 rows + lookahead, ordered by
+  `created_at DESC, id DESC`. The validated cursor is the final displayed tuple; its original
+  microsecond timestamp string is preserved. RLS and the author/delete filters remain outside
+  the OR continuation. An empty author is still filtered, never broadened to the whole feed.
+  Legacy one-batch array APIs remain available; app hooks use page APIs.
+- `usePostList` now supports pages alongside the existing nonpaged saved/nearby reads. Loaded
+  photos survive page failures; retries reuse the cursor, taps coalesce and rows deduplicate.
+  New refreshes invalidate older page requests. Quiet refresh atomically revalidates the entire
+  previously loaded page window, preserving rows + cursor together if any page fails. It does
+  not collapse an 80-row browse to 40 just because a quest was opened and closed. Auth/target
+  changes immediately clear every page/cursor/error and reject old replies/captured callbacks.
+- Shared inline continuation has a 44pt target, stable accessible name, busy state and retry
+  copy. Feed count adds `+` while more rows are known to exist. Only the selected feed/log tab
+  exposes its continuation; tab panels and author region now have explicit accessible names.
+  All loaded rows are published to the existing quest carousel; its frozen order and small
+  mounted window are unchanged. No new animation or changes to rarity/XP/completion history.
+- **Unit verification:** **421/421 / 59 suites**, clean TypeScript. One earlier full run had an
+  unrelated blocked-account test wait time out; that unchanged suite passed independently,
+  then all 421 passed on the next full run. The empty-author query assertion also passed in a
+  final focused API rerun. No blocked-account implementation was changed.
+- Four new real-local-backend browser cases passed at mobile + desktop sizes. An 83-public-post
+  synthetic fixture shares identical six-decimal timestamps alongside private/deleted rows;
+  the app retries an exhausted GET outage, continues correctly after insertion/deletion before
+  the cursor, opens an older quest, retains/revalidates its loaded 80-row window, and reaches
+  every visible author-profile post. A separate 41-post own log reaches its older private post
+  and keeps both pages on return. Full fresh-export browser regression suite **56/56** passed.
+  Logs: `.context/post-pages-jest-verified.log`, `.context/post-pages-query-verified.log`,
+  `.context/post-pages-{tsc,e2e}-verified.log`. Inspected `.context/post-pages-retry.png`.
+  Test-owned rows/uploads cleaned; no reset; local Supabase left running.
+
+**Scope / next:** time-ordered completed posts only. Nearby and saved collections retain their
+older 40-row limits; popular/rarest remain existing time-feed labels, not new rankings. No
+schema/RLS/grants, new dependencies, persistent/offline cache, cross-device realtime, grid
+virtualization, hosted writes, version bump, push or deployment. pgTAP not rerun (SQL unchanged;
+latest remains 301 tests). Native interaction/performance QA remains open. Real launch-catalog
+sources/photos and hosted SMTP remain owner-dependent.
+
 ## Update — 2026-12-12: blocked accounts can be managed from settings
 
 Owner said “keep building please.” Added **settings → blocked accounts**: once an author is

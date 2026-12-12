@@ -22,6 +22,7 @@ import { useUserPosts } from '../hooks/useUserPosts';
 import { useSavedQuests } from '../hooks/useSavedQuests';
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
 import { Masonry, columnCountForWidth } from '../components/feed/Masonry';
+import { ListContinuation, type ListContinuationState } from '../components/feed/ListContinuation';
 import { TabRail } from '../components/feed/TabRail';
 import { TilePlaceholder } from '../components/shell/Placeholder';
 import { StateScreen } from '../components/shell/StateScreen';
@@ -213,6 +214,7 @@ export default function YouScreen() {
                   status={isSaved ? saved.status : quests.status}
                   reload={isSaved ? saved.reload : quests.reload}
                   isSaved={isSaved}
+                  paging={!isSaved && i === active ? quests : undefined}
                 />
               )}
             </View>
@@ -231,6 +233,7 @@ function LogPage({
   columns,
   isSaved,
   bottomInset,
+  paging,
 }: {
   items: ReturnType<typeof useUserPosts>['items'];
   status: string;
@@ -238,6 +241,7 @@ function LogPage({
   columns: number;
   isSaved: boolean;
   bottomInset: number;
+  paging?: ListContinuationState;
 }) {
   // 'idle' is saved's pre-fetch tick; treat it as loading so there's no empty flash.
   const showLoading = useDelayedLoading(status === 'loading' || (isSaved && status === 'idle'));
@@ -246,11 +250,14 @@ function LogPage({
 
   return (
     <ScrollView
+      role="tabpanel"
+      accessibilityLabel={isSaved ? 'saved quests' : 'posted quests'}
       style={styles.page}
       contentContainerStyle={[styles.pageContent, { paddingBottom: bottomInset + space.xxl }]}
       showsVerticalScrollIndicator={false}
     >
       {status === 'ready' && items.length > 0 ? <Masonry items={items} columns={columns} /> : null}
+      {status === 'ready' ? <ListContinuation paging={paging} /> : null}
 
       {status === 'ready' && items.length === 0 ? (
         <View style={styles.empty} accessibilityLiveRegion="polite">

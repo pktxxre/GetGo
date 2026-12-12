@@ -9,6 +9,7 @@ import { useUserPosts } from '../../hooks/useUserPosts';
 import { useFeedList } from '../../lib/feedList';
 import { useDelayedLoading } from '../../hooks/useDelayedLoading';
 import { Masonry, columnCountForWidth } from '../../components/feed/Masonry';
+import { ListContinuation } from '../../components/feed/ListContinuation';
 import { TilePlaceholder } from '../../components/shell/Placeholder';
 import { StateScreen } from '../../components/shell/StateScreen';
 import { BackLink } from '../../components/shell/BackLink';
@@ -30,7 +31,8 @@ export default function UserQuests() {
   const columns = columnCountForWidth(width);
 
   const { session } = useSession();
-  const { items, status, reload } = useUserPosts(params.id);
+  const posts = useUserPosts(params.id);
+  const { items, status, reload } = posts;
 
   const { publish } = useFeedList();
   const showLoading = useDelayedLoading(status === 'loading');
@@ -107,6 +109,8 @@ export default function UserQuests() {
 
   return (
     <ScrollView
+      role="region"
+      accessibilityLabel="author quests"
       style={styles.page}
       contentContainerStyle={[
         styles.pageContent,
@@ -151,6 +155,7 @@ export default function UserQuests() {
       {!blocked ? (
         <>
           {status === 'ready' && items.length > 0 ? <Masonry items={items} columns={columns} /> : null}
+          {status === 'ready' ? <ListContinuation paging={posts} /> : null}
 
           {status === 'ready' && items.length === 0 ? (
             <View style={styles.empty} accessibilityLiveRegion="polite">

@@ -30,6 +30,47 @@ export type FeedItem = {
   photo: FeedPhoto | null;
 };
 
+/** Keep the wire timestamp intact: Date.toISOString() would lose Postgres microseconds. */
+export type PostCursor = { createdAt: string; id: string };
+export type PostPage = { items: FeedItem[]; next: PostCursor | null };
+
+function cursorFilter(after: PostCursor): string {
+  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(after.id)
+    || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(after.createdAt)
+    || !Number.isFinite(Date.parse(after.createdAt))) throw new Error('Invalid post cursor.');
+  return `created_at.lt."${after.createdAt}",and(created_at.eq."${after.createdAt}",id.lt.${after.id})`;
+}
+
+type PageOptions = { after?: PostCursor; limit?: number };
+
+/** Stable newest-first pages for discovery and completed-quest profiles. RLS filters BEFORE
+ * the lookahead/limit; cursors refer to the final displayed row, never the lookahead row. */
+async function fetchPostPage(userId: string | undefined, { after, limit = 40 }: PageOptions): Promise<PostPage> {
+  const size = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 40;
+  const filter = after ? cursorFilter(after) : null;
+  let query = supabase.from('posts').select(FEED_SELECT).is('deleted_at', null)
+    .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(size + 1);
+  if (userId !== undefined) query = query.eq('user_id', userId);
+  if (filter) query = query.or(filter);
+  const { data, error } = await query;
+  if (error) throw error;
+  const rows = (data ?? []) as unknown as FeedRow[];
+  const page = rows.slice(0, size);
+  const last = page[page.length - 1];
+  return {
+    items: page.map(toFeedItem),
+    next: rows.length > size ? { createdAt: last.created_at, id: last.id } : null,
+  };
+}
+
+export function fetchFeedPage(options: PageOptions = {}): Promise<PostPage> {
+  return fetchPostPage(undefined, options);
+}
+
+export function fetchUserPostsPage(userId: string, options: PageOptions = {}): Promise<PostPage> {
+  return fetchPostPage(userId, options);
+}
+
 /** Shape returned by the PostgREST nested select below. to-one → object, to-many → array. */
 type FeedRow = {
   id: string;

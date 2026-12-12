@@ -5,7 +5,7 @@ import type { FeedItem } from '../lib/feed';
 const mockPosts = jest.fn();
 const mockSaved = jest.fn();
 jest.mock('../lib/feed', () => ({
-  fetchUserPosts: (...args: any[]) => mockPosts(...args), fetchSavedQuests: (...args: any[]) => mockSaved(...args),
+  fetchUserPostsPage: async (...args: any[]) => ({ items: await mockPosts(...args), next: null }), fetchSavedQuests: (...args: any[]) => mockSaved(...args),
 }));
 import { useUserPosts } from '../hooks/useUserPosts';
 import { useSavedQuests } from '../hooks/useSavedQuests';

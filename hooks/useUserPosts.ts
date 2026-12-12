@@ -1,7 +1,9 @@
-import { fetchUserPosts } from '../lib/feed';
+import { fetchUserPostsPage, type PostCursor } from '../lib/feed';
 import { usePostList } from './usePostList';
 
-/** Profile posts: eager first load, manual retry and quiet focus refresh. */
+const loadUserPosts = (id: string, after?: PostCursor) => after ? fetchUserPostsPage(id, { after }) : fetchUserPostsPage(id);
+
+/** Profile posts: eager first page, stable continuation and quiet loaded-window refresh. */
 export function useUserPosts(userId: string | undefined) {
-  return usePostList(userId, true, fetchUserPosts);
+  return usePostList(userId, true, loadUserPosts);
 }

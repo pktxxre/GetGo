@@ -19,6 +19,7 @@ import { useFeed } from '../hooks/useFeed';
 import { useNearby } from '../hooks/useNearby';
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
 import { Masonry, columnCountForWidth } from '../components/feed/Masonry';
+import { ListContinuation, type ListContinuationState } from '../components/feed/ListContinuation';
 import { TabRail } from '../components/feed/TabRail';
 import { TilePlaceholder } from '../components/shell/Placeholder';
 import { StateScreen } from '../components/shell/StateScreen';
@@ -161,7 +162,7 @@ export default function QuestList() {
     return <StateScreen kind="failed" onPrimary={feed.reload} />;
   }
 
-  const countLabel = feed.status === 'ready' ? `LONDON · ${feed.items.length} SIDEQUESTS` : 'LONDON';
+  const countLabel = feed.status === 'ready' ? `LONDON · ${feed.items.length}${feed.hasMore ? '+' : ''} SIDEQUESTS` : 'LONDON';
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -210,6 +211,8 @@ export default function QuestList() {
               status={i === NEARBY_INDEX ? nearby.status : feed.status}
               reload={i === NEARBY_INDEX ? nearby.reload : feed.reload}
               isNearby={i === NEARBY_INDEX}
+              paging={i === active && i !== NEARBY_INDEX ? feed : undefined}
+              pageLabel={tab}
             />
             )}
           </View>
@@ -242,6 +245,8 @@ function FeedPage({
   columns,
   isNearby,
   bottomInset,
+  paging,
+  pageLabel,
 }: {
   items: ReturnType<typeof useFeed>['items'];
   status: string;
@@ -249,6 +254,8 @@ function FeedPage({
   columns: number;
   isNearby: boolean;
   bottomInset: number;
+  paging?: ListContinuationState;
+  pageLabel: string;
 }) {
   // 'idle' is nearby's pre-fetch tick; treat it as loading so there's no empty flash.
   const showLoading = useDelayedLoading(status === 'loading' || (isNearby && status === 'idle'));
@@ -260,6 +267,8 @@ function FeedPage({
 
   return (
     <ScrollView
+      role="tabpanel"
+      accessibilityLabel={pageLabel}
       style={styles.page}
       contentContainerStyle={[
         styles.pageContent,
@@ -270,6 +279,7 @@ function FeedPage({
       showsVerticalScrollIndicator={false}
     >
       {status === 'ready' && items.length > 0 ? <Masonry items={items} columns={columns} /> : null}
+      {status === 'ready' ? <ListContinuation paging={paging} /> : null}
 
       {/* Empty — its own copy, never `developing…` (S6). Loading and empty need opposite
           reactions, so they must never say the same thing (DESIGN.md → Shell States). */}

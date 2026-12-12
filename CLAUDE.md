@@ -114,6 +114,9 @@ a decision recorded above:
   not just the requested author/post. Drop rows and frozen carousel/photo previews immediately
   on sign-out/account change; an offline refresh may retain content only for the same viewer.
   Preserve the active AuthSheet across OTP's identity transition. See `VIEWER_ISOLATION.md`.
+- **Post continuation uses the wire tuple.** Time-feed and completed-profile pages order by
+  `created_at DESC, id DESC`; preserve timestamp microseconds and retry the same cursor.
+  Quiet refresh atomically revalidates all loaded pages. See `POST_PAGINATION.md`.
 - **Copy/voice:** lowercase, playful, blunt-but-kind (see mockups: "what's new",
   "could be cooler", "taking the scenic route!"). Match it in UI strings.
 

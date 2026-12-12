@@ -96,6 +96,11 @@ settings visit cannot restore the signed-out identity. Mobile and desktop run bo
 
 ## Results and limitations
 
+`post-pages.spec.ts` exercises time-feed/profile continuation across identical microsecond
+timestamps, offline page retry, insertion/removal between pages and loaded-window focus refresh.
+It also reaches an older private post in the owner's log. Only synthetic test-owned fixture
+posts/photos are inserted; all product reads use actual RLS and cleanup targets exact IDs.
+
 `blocked-accounts.spec.ts` follows profile block → settings → unblock, cancels once, loses the
 DELETE before/after commit and retries the same filters. It also checks a 31-account synthetic
 block list can continue after removing an earlier row without skipping the final account.
