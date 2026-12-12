@@ -96,6 +96,11 @@ settings visit cannot restore the signed-out identity. Mobile and desktop run bo
 
 ## Results and limitations
 
+`blocked-accounts.spec.ts` follows profile block → settings → unblock, cancels once, loses the
+DELETE before/after commit and retries the same filters. It also checks a 31-account synthetic
+block list can continue after removing an earlier row without skipping the final account.
+All additional identities/blocks are test-owned and cleaned in `finally`.
+
 Reports, failure screenshots, traces and completed-post screenshots live under `.context/`.
 Open the latest report with `npx playwright show-report .context/e2e-report`.
 Traces can contain local test-session details; do not publish them unreviewed.

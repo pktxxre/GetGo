@@ -125,6 +125,9 @@ function AccountSettings({ email, signOut }: { email: string | null; signOut: ()
       <View style={styles.rule} />
 
       {/* App Store Guideline 1.2: the content policy and a published contact must be reachable. */}
+      <Pressable onPress={() => router.push('/blocked')} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }}>
+        <Text style={styles.action}>blocked accounts</Text>
+      </Pressable>
       <Pressable onPress={() => router.push('/guidelines')} hitSlop={8} accessibilityRole="button">
         <Text style={styles.action}>community guidelines</Text>
       </Pressable>

@@ -170,6 +170,12 @@ describe('SettingsScreen', () => {
     expect(mockPush).toHaveBeenCalledWith('/guidelines');
   });
 
+  it('opens the owner’s blocked account management', () => {
+    render(<SettingsScreen />);
+    fireEvent.press(screen.getByText('blocked accounts'));
+    expect(mockPush).toHaveBeenCalledWith('/blocked');
+  });
+
   // App Store Connect needs a reachable privacy policy URL; the in-app door to it is this link.
   it('links to the privacy policy', () => {
     render(<SettingsScreen />);

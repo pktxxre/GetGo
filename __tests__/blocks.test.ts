@@ -2,20 +2,56 @@
 // feed-hiding, anon-denied) are pgTAP's job on the 025 policies. Here we lock the query shapes:
 // the idempotent upsert, the keyed delete, and the boolean read.
 const chain: any = {};
+let mockResponse: any;
 const mockFrom = jest.fn((..._a: any[]) => chain);
 jest.mock('../lib/supabase', () => ({ supabase: { from: (...a: any[]) => mockFrom(...a) } }));
 
-import { blockUser, unblockUser, fetchIsBlocked } from '../lib/blocks';
+import { blockUser, unblockUser, fetchIsBlocked, fetchBlockedAccounts } from '../lib/blocks';
 
 beforeEach(() => {
   mockFrom.mockClear();
   chain.select = jest.fn(() => chain);
   chain.eq = jest.fn(() => chain);
+  chain.order = jest.fn(() => chain);
+  chain.limit = jest.fn(() => chain);
+  chain.gt = jest.fn(() => chain);
   chain.delete = jest.fn(() => chain);
   chain.maybeSingle = jest.fn().mockResolvedValue({ data: null, error: null });
   chain.upsert = jest.fn().mockResolvedValue({ error: null });
   // delete().eq().eq() is awaited directly; make the chain thenable so it resolves.
-  chain.then = (resolve: any) => resolve({ error: null });
+  mockResponse = { error: null };
+  chain.then = (resolve: any) => resolve(mockResponse);
+});
+
+describe('fetchBlockedAccounts', () => {
+  it('reads only the owner’s blocks, joins the blocked account rather than the blocker, and looks ahead', async () => {
+    mockResponse = { data: [
+      { blocked_id: 'a', account: { handle: 'first' } },
+      { blocked_id: 'b', account: { handle: 'second' } },
+      { blocked_id: 'c', account: { handle: 'third' } },
+    ], error: null };
+    expect(await fetchBlockedAccounts('me', { limit: 2 })).toEqual({
+      accounts: [{ id: 'a', handle: 'first' }, { id: 'b', handle: 'second' }], next: 'b',
+    });
+    expect(chain.select).toHaveBeenCalledWith('blocked_id,account:users!blocks_blocked_id_fkey(handle)');
+    expect(chain.eq).toHaveBeenCalledWith('blocker_id', 'me');
+    expect(chain.order).toHaveBeenCalledWith('blocked_id', { ascending: true });
+    expect(chain.limit).toHaveBeenCalledWith(3);
+  });
+
+  it('continues after a stable ID and stops on an exactly-full final page', async () => {
+    mockResponse = { data: [{ blocked_id: 'c', account: null }, { blocked_id: 'd', account: { handle: null } }], error: null };
+    expect(await fetchBlockedAccounts('me', { after: 'b', limit: 2 })).toEqual({
+      accounts: [{ id: 'c', handle: null }, { id: 'd', handle: null }], next: null,
+    });
+    expect(chain.gt).toHaveBeenCalledWith('blocked_id', 'b');
+  });
+
+  it('distinguishes an empty list from a failed read', async () => {
+    expect(await fetchBlockedAccounts('me')).toEqual({ accounts: [], next: null });
+    mockResponse = { data: null, error: new Error('offline') };
+    await expect(fetchBlockedAccounts('me')).rejects.toThrow('offline');
+  });
 });
 
 describe('fetchIsBlocked', () => {

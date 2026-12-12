@@ -107,6 +107,9 @@ a decision recorded above:
 - **Auth events are the provider's session source.** Restore through `INITIAL_SESSION`, not
   a competing startup read; newer live events win over late initial snapshots. Propagate SDK
   sign-out errors so settings can retry without claiming success. See `AUTH_SESSION.md`.
+- **Blocks remain manageable after hiding an author.** Settings' `/blocked` list is own-row
+  RLS scoped and keyset-paginated. Retry uncertain unblocks as the same keyed DELETE, never
+  reblock/toggle; a late page must not restore a confirmed removal. See `BLOCKED_ACCOUNTS.md`.
 - **Cached reads belong to a viewer.** Key RLS-backed lists/details by viewer and target,
   not just the requested author/post. Drop rows and frozen carousel/photo previews immediately
   on sign-out/account change; an offline refresh may retain content only for the same viewer.

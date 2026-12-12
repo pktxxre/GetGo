@@ -3,6 +3,44 @@
 For the *why* behind decisions, read `CLAUDE.md`, `DESIGN.md`, `SHELL_SPEC.md`, and the
 original `HANDOFF.md`. This file is the running "what do I do next" log — newest update first.
 
+## Update — 2026-12-12: blocked accounts can be managed from settings
+
+Owner said “keep building please.” Added **settings → blocked accounts**: once an author is
+hidden from the feed, the user no longer needs to rediscover their profile to unblock them.
+Read `BLOCKED_ACCOUNTS.md` for the query, pagination and uncertain-outcome contracts.
+
+- `/blocked` waits for auth restoration, scopes its mounted account content by user ID and
+  redirects signed-out cold links. It offers loading/read-retry/empty states and a settings
+  fallback for Back. Rows without readable handles get an honest generic label, not guessed
+  deletion status or exposed implementation IDs.
+- `fetchBlockedAccounts` reads only own block rows, using 025's existing RLS and an explicit
+  blocker filter. The nested user relationship explicitly targets `blocks_blocked_id_fkey`.
+  Thirty rows + lookahead, ordered by stable blocked UUID, allow keyset **load more** without
+  the offset skip caused by deleting an earlier row. An exactly-full final page has no dead
+  button. No new schema, permissions, RPC or index is needed (025's PK covers the query).
+- Each unblock has inline confirmation and **keep blocked** before sending. Acknowledged
+  deletion removes only its row; an unknown result keeps the row plus same-DELETE retry and
+  hides misleading cancellation. Synchronous guards coalesce taps. Late list/page replies
+  cannot resurrect a confirmed removal; failed later pages retain rows and retry the same
+  cursor. Account changes clear old rows/confirmations/errors and reject abandoned replies.
+- **Verified:** Jest **408/408 / 57 suites**, clean TypeScript and full fresh-export web
+  suite **52/52**, mobile + desktop. Six new checks use actual OTP/profile blocking/RLS, route
+  into settings, cancel, lose DELETE before/after commit, retry exact filters, reload and see
+  public posts again. A separate 31-account synthetic fixture removes an early row and proves
+  the final account is not skipped. Strengthened the blocked-feed assertion to wait for its
+  real PostgREST reply (not merely an empty loading DOM); all six targeted checks passed
+  again against a fresh export. Logs: `.context/blocked-jest.log`, `.context/blocked-e2e.log`,
+  `.context/blocked-{tsc,e2e-focused}-verified.log`. Inspected
+  `.context/blocked-unblock-retry.png`. Test-owned rows/uploads cleaned, no reset; local
+  Supabase left running.
+
+**Scope / next:** not cross-device realtime or an offline queue. Existing profile controls,
+feed focus-refresh behavior, block semantics, posts, saves and XP are unchanged. Native QA for
+this new screen remains open. No hosted writes, version bump, push/deployment or fabricated
+launch catalog. No SQL changed, so pgTAP was not rerun (latest DB result remains 301 tests).
+Feed/profile/saved lists still have their older 40-row caps; paginating discovery/logs is a
+separate useful follow-on. Owner-supplied catalog photos/posts and hosted SMTP remain pending.
+
 ## Update — 2026-12-12: ordered session restoration and retryable sign-out
 
 Owner said “keep building please.” Hardened the identity source after the viewer-cache work.
