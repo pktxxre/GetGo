@@ -1,4 +1,5 @@
 import * as Location from 'expo-location';
+import { Platform } from 'react-native';
 
 /**
  * Post-time location capture. A post IS a completed quest, and the fact line wants the
@@ -43,7 +44,11 @@ export async function getCoords(): Promise<{ lat: number; lon: number } | null> 
   try {
     const perm = await Location.requestForegroundPermissionsAsync();
     if (!perm.granted) return null;
-    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    // Expo's web adapter defaults maximumAge to Infinity. An explicit "update location"
+    // must not silently return an indefinitely cached browser position. Native options stay
+    // unchanged; the adapter forwards this web-only option to navigator.geolocation.
+    const options = { accuracy: Location.Accuracy.Balanced, ...(Platform.OS === 'web' ? { maximumAge: 0 } : {}) };
+    const pos = await Location.getCurrentPositionAsync(options);
     return { lat: pos.coords.latitude, lon: pos.coords.longitude };
   } catch {
     return null;

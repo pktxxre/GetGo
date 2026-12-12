@@ -145,6 +145,34 @@ export async function fetchNearby(
   return (data as unknown as FeedRow[]).map(toFeedItem);
 }
 
+/** Opaque source-point anchor, bound to the exact opted-in browsing origin. Keeping the
+ * original EWKB avoids rounding distances or looking up a now-hidden/deleted anchor post. */
+export type NearbyCursor = { point: string; id: string; lon: number; lat: number };
+export type NearbyPage = { items: FeedItem[]; next: NearbyCursor | null };
+export async function fetchNearbyPage(
+  coords: { lon: number; lat: number },
+  { after, limit = 40 }: { after?: NearbyCursor; limit?: number } = {},
+): Promise<NearbyPage> {
+  if (!Number.isFinite(coords.lon) || !Number.isFinite(coords.lat)
+    || Math.abs(coords.lon) > 180 || Math.abs(coords.lat) > 90) throw new Error('Invalid nearby origin.');
+  if (after && (after.lon !== coords.lon || after.lat !== coords.lat
+    || !/^[0-9a-f]{50}$/i.test(after.point)
+    || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(after.id))) throw new Error('Invalid nearby cursor.');
+  const size = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 40;
+  const { data, error } = await supabase.rpc('feed_nearby_page', {
+    p_lon: coords.lon, p_lat: coords.lat, p_limit: size + 1,
+    p_after_point: after?.point ?? null, p_after_id: after?.id ?? null,
+  }).select(`${FEED_SELECT},geog::text`);
+  if (error) throw error;
+  const rows = (data ?? []) as unknown as (FeedRow & { geog: string })[];
+  const page = rows.slice(0, size);
+  const last = page[page.length - 1];
+  return {
+    items: page.map(toFeedItem),
+    next: rows.length > size ? { point: last.geog, id: last.id, lon: coords.lon, lat: coords.lat } : null,
+  };
+}
+
 /**
  * One user's completed quests, newest first — the same posts query, filtered to an author.
  * RLS does exactly the right thing without a special case: on your own profile you see your

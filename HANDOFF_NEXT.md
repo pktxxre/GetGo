@@ -3,6 +3,63 @@
 For the *why* behind decisions, read `CLAUDE.md`, `DESIGN.md`, `SHELL_SPEC.md`, and the
 original `HANDOFF.md`. This file is the running "what do I do next" log — newest update first.
 
+## Update — 2026-12-12: Nearby continues from an exact, opted-in browsing origin
+
+Owner said “keep it coming! … keep building.” Added **load more** to Nearby and an explicit
+**update location** action. Read `NEARBY_PAGINATION.md` for the distance/location contract.
+
+- Migration **033** adds bounded `feed_nearby_page`, **SECURITY INVOKER**, empty search path,
+  execute for anon/authenticated only (PUBLIC revoked). Existing RLS hides private/deleted/
+  blocked posts before the limit/lookahead; own-private completions remain available. Null
+  and non-null empty geographies are excluded. Existing 022 RPC remains compatible.
+- Order is the existing spherical geography KNN distance, then ascending UUID. The cursor
+  carries the displayed post's exact EWKB geography + ID, bound to the original coordinates.
+  No client-side distance rounding, offsets or anchor-row lookup: even deleting the boundary
+  post does not strand browsing. Very close distances and exact ties are covered in pgTAP.
+- The list loader now supports opaque generic cursors; time-feed/saved behavior is unchanged.
+  Nearby gains retained-grid retry, multi-page atomic refresh and viewer isolation. A visited
+  Nearby refreshes on returning from a quest, including all opened pages. Focus never activates
+  an unvisited location prompt; activation is per viewer, not inherited across accounts. All loaded IDs still publish to the existing quest carousel.
+- Page/retry/focus/auth reads reuse an established opted-in origin. Device movement alone does
+  not rerank a loaded browse. **Update location** is a 44pt text action that captures a new fix
+  and resets to page one. GPS work is coalesced, generation-guarded and viewer-guarded; abandoned
+  GPS/old-viewer callbacks cannot overwrite a new origin. No watcher or persistent location.
+- A real browser check exposed Expo's web `maximumAge: Infinity` default: recapturing GPS could
+  still return an indefinitely cached position. `getCoords` explicitly sets zero on web only;
+  native capture options and compose's separate capture path are unchanged. Actual device-
+  movement + update checks now show a new origin and one extra GPS call, not a reused fix.
+- **Verified:** **447/447 unit tests / 63 suites**, clean TypeScript; **329/329 pgTAP / 28 files**.
+  Full fresh-export browser suite **60/60** passed. After final empty-geography/activation hardening,
+  Nearby/privacy browser cases passed **10/10** against another fresh export.
+  Unit/TypeScript logs: `.context/nearby-pages-jest-isolated.log`,
+  `.context/nearby-pages-tsc-final.log`; DB `.context/nearby-pages-pgtap-final.log`;
+  browser `.context/nearby-pages-e2e-{final,last-change}.log`. Inspected
+  `.context/nearby-pages-retry.png`. Test-owned synthetic rows/uploads cleaned; no reset;
+  local Supabase left running. Migration 033 applied locally, not hosted.
+- Browser fixtures have 83 visible distance-ordered completions, 45 tied at the origin,
+  private/deleted/blocked/null/empty-location distractors and an older own-private completion.
+  Exhaust an outage, delete an early AND cursor row, insert before the boundary, retry the same
+  cursor, open older quests, revalidate the loaded window, reach the end, then explicitly move
+  the origin. Count actual browser GPS calls: no recapture on paging/focus/retry, exactly one
+  on update. Existing cross-tab privacy cases hold anonymous reads and check every private
+  caption/image copy disappears before release.
+- Verification corrections: desktop's first footer click ran before the four-tab animation
+  landed; the harness now waits for panel position before scrolling/real clicks (no forced or
+  JS clicks). The pre-fix fresh-location browser run reproduced cached GPS, then was stopped
+  once confirmed; the product fix and both layouts passed. An initial pgTAP run overlapped
+  populated browser fixtures and broke old 022's small-catalog assumption; all DB checks passed
+  in isolation. One existing unit test exceeded 5s during a concurrent export; all 447 passed
+  afterward without timeout/test changes. Run builds/browser and unit timing checks sequentially,
+  and do not populate browser fixtures during pgTAP. The new dependent cleanup fixture removes
+  extra exact IDs before parent account teardown, even on timeout/interruption.
+
+**Scope / next:** no new table, write grants, privileged visibility bypass, completion/XP mutation,
+new dependency, background tracking, persistent/offline cache, cross-device realtime, fabricated
+launch supply, hosted writes, version bump, push or deployment. Native interaction/large-grid
+performance QA remains open. Useful next gaps: author-profile focus freshness (including block
+preferences), or managing retained bookmarks whose sources are all unavailable. Real completed-
+post catalog photos and hosted SMTP still need the owner; do not invent editorial content.
+
 ## Update — 2026-12-12: saved bookmarks continue past hidden sources and the first 40
 
 Owner said “keep building!” Added saved-log **load more**, in newest-save order. Read

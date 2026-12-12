@@ -120,6 +120,9 @@ a decision recorded above:
 - **Post continuation uses the wire tuple.** Time-feed and completed-profile pages order by
   `created_at DESC, id DESC`; preserve timestamp microseconds and retry the same cursor.
   Quiet refresh atomically revalidates all loaded pages. See `POST_PAGINATION.md`.
+- **Nearby continuation keeps its origin.** Use exact point/ID anchors under invoker RLS, not
+  rounded distances, offsets or a cursor-row lookup. Only explicit **update location** reanchors
+  a ready browse; page retries/focus reuse its opted-in coordinates. See `NEARBY_PAGINATION.md`.
 - **Copy/voice:** lowercase, playful, blunt-but-kind (see mockups: "what's new",
   "could be cooler", "taking the scenic route!"). Match it in UI strings.
 

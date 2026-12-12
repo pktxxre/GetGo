@@ -162,3 +162,12 @@ describe('QuestList floating nav', () => {
     expect(selected('nearby')).toBe(false);
   });
 });
+
+it('lets a ready nearby list explicitly update its location without changing the time feed', () => {
+  mockNearbyState = { items: [], status: 'ready', reload: nearbyReload };
+  render(<QuestList />);
+  fireEvent.press(screen.getByText('nearby'));
+  fireEvent.press(screen.getByRole('button', { name: 'update nearby location' }));
+  expect(nearbyReload).toHaveBeenCalledTimes(1);
+  expect(reload).not.toHaveBeenCalled();
+});

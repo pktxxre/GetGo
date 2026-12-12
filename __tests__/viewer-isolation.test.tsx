@@ -12,7 +12,7 @@ const mockCoords = jest.fn();
 jest.mock('../lib/auth', () => ({ useSession: () => ({ session: mockUid ? { user: { id: mockUid } } : null, initializing: mockInitializing }) }));
 jest.mock('../lib/feed', () => ({
   fetchFeedPage: async (...a: any[]) => ({ items: await mockFeed(...a), next: null }), fetchUserPostsPage: async (...a: any[]) => ({ items: await mockProfile(...a), next: null }),
-  fetchSavedQuestsPage: async (...a: any[]) => ({ items: await mockSaved(...a), next: null }), fetchNearby: (...a: any[]) => mockNearby(...a),
+  fetchSavedQuestsPage: async (...a: any[]) => ({ items: await mockSaved(...a), next: null }), fetchNearbyPage: async (...a: any[]) => ({ items: await mockNearby(...a), next: null }),
 }));
 jest.mock('../lib/quest', () => ({ fetchQuest: (...a: any[]) => mockQuest(...a) }));
 jest.mock('../lib/location', () => ({ getCoords: (...a: any[]) => mockCoords(...a) }));

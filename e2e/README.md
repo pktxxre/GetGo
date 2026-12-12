@@ -96,6 +96,13 @@ settings visit cannot restore the signed-out identity. Mobile and desktop run bo
 
 ## Results and limitations
 
+`nearby-pages.spec.ts` continues through exact distance ties, removes the cursor's post, retries
+an outage without recapturing GPS, opens an older own-private completion and refreshes the
+loaded window. Device movement alone retains the origin; explicit **update location** starts
+again at the new origin. Private/deleted/blocked/unlocated fixtures stay hidden. See
+`NEARBY_PAGINATION.md`. Run pgTAP separately from browser fixture population: the older nearby
+ordering test assumes a small catalog before applying its limit.
+
 `saved-pages.spec.ts` continues through saved-bookmark tuples, skipping 45 newer unavailable
 sources and limiting a 1,005-redo template to one visible representative. It checks offline
 retry, resave around the cursor, private-own source access, saved-date correctness, unsave/

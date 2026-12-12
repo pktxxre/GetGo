@@ -58,6 +58,11 @@ export default function QuestList() {
   const nearby = useNearby(isNearby);
 
   const refresh = feed.refresh;
+  const refreshNearby = nearby.refresh;
+  const viewerId = session?.user?.id ?? null;
+  const visitedNearby = useRef({ viewerId, visited: false });
+  if (visitedNearby.current.viewerId !== viewerId) visitedNearby.current = { viewerId, visited: false };
+  if (isNearby) visitedNearby.current.visited = true;
 
   // Publish whatever this tab is showing, so the quest sheet can be swiped through in the same
   // order. Keyed on the *active* tab: swiping the sheet sideways should walk the list you were
@@ -90,7 +95,8 @@ export default function QuestList() {
         return;
       }
       refresh();
-    }, [refresh]),
+      if (visitedNearby.current.visited) refreshNearby();
+    }, [refresh, refreshNearby]),
   );
 
 
@@ -211,7 +217,7 @@ export default function QuestList() {
               status={i === NEARBY_INDEX ? nearby.status : feed.status}
               reload={i === NEARBY_INDEX ? nearby.reload : feed.reload}
               isNearby={i === NEARBY_INDEX}
-              paging={i === active && i !== NEARBY_INDEX ? feed : undefined}
+              paging={i === active ? (i === NEARBY_INDEX ? nearby : feed) : undefined}
               pageLabel={tab}
             />
             )}
@@ -278,6 +284,16 @@ function FeedPage({
       ]}
       showsVerticalScrollIndicator={false}
     >
+      {isNearby && status === 'ready' ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="update nearby location"
+          onPress={reload}
+          style={styles.locationTarget}
+        >
+          <Text style={styles.retry}>update location</Text>
+        </Pressable>
+      ) : null}
       {status === 'ready' && items.length > 0 ? <Masonry items={items} columns={columns} /> : null}
       {status === 'ready' ? <ListContinuation paging={paging} /> : null}
 
@@ -358,6 +374,7 @@ const styles = StyleSheet.create({
   page: {
     flex: 1,
   },
+  locationTarget: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center', marginBottom: space.sm },
   // DESIGN.md → Grid: max content width 1180. The pages stay full-width so paging still moves
   // by one viewport; the chrome and the grid inside them share one centred column. A no-op on
   // phones and tablets.

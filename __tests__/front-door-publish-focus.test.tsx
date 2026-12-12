@@ -13,7 +13,8 @@ jest.mock('expo-router', () => ({
 }));
 let mockFocusCb: (() => void) | null = null;
 
-jest.mock('../lib/auth', () => ({ useSession: () => ({ session: { user: { id: 'u1' } } }) }));
+let mockUid = 'u1';
+jest.mock('../lib/auth', () => ({ useSession: () => ({ session: { user: { id: mockUid } } }) }));
 jest.mock('../components/auth/AuthSheet', () => ({ AuthSheet: () => null }));
 
 const mockPublish = jest.fn();
@@ -22,7 +23,7 @@ jest.mock('../lib/feedList', () => ({ useFeedList: () => ({ items: [], publish: 
 let mockFeedState: { items: FeedItem[]; status: string; reload: jest.Mock; refresh: jest.Mock };
 jest.mock('../hooks/useFeed', () => ({ useFeed: () => mockFeedState }));
 
-let mockNearbyState: { items: FeedItem[]; status: string; reload: jest.Mock };
+let mockNearbyState: { items: FeedItem[]; status: string; reload: jest.Mock; refresh: jest.Mock };
 jest.mock('../hooks/useNearby', () => ({ useNearby: () => mockNearbyState }));
 
 jest.mock('../hooks/useDelayedLoading', () => ({ useDelayedLoading: (v: boolean) => v }));
@@ -41,13 +42,16 @@ const item = (id: string, neighbourhood: string): FeedItem => ({
 const feedItems = [item('f1', 'Walthamstow'), item('f2', 'Hackney')];
 const nearbyItems = [item('n1', 'Deptford')];
 const refresh = jest.fn();
+const refreshNearby = jest.fn();
 
 beforeEach(() => {
+  mockUid = 'u1';
   mockPublish.mockClear();
   refresh.mockClear();
+  refreshNearby.mockClear();
   mockFocusCb = null;
   mockFeedState = { items: feedItems, status: 'ready', reload: jest.fn(), refresh };
-  mockNearbyState = { items: nearbyItems, status: 'ready', reload: jest.fn() };
+  mockNearbyState = { items: nearbyItems, status: 'ready', reload: jest.fn(), refresh: refreshNearby };
 });
 
 const lastPublished = () => mockPublish.mock.calls[mockPublish.mock.calls.length - 1][0];
@@ -84,4 +88,28 @@ describe('front door focus refresh', () => {
     act(() => mockFocusCb!());
     expect(refresh).toHaveBeenCalledTimes(2);
   });
+});
+
+it('does not activate nearby on focus until visited, then refreshes it even after switching back', () => {
+  render(<QuestList />);
+  act(() => mockFocusCb!());
+  act(() => mockFocusCb!());
+  expect(refreshNearby).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByText('nearby'));
+  fireEvent.press(screen.getByText('what’s new'));
+  act(() => mockFocusCb!());
+  expect(refreshNearby).toHaveBeenCalledTimes(1);
+});
+
+it('does not inherit another viewer’s Nearby activation while on the time feed', () => {
+  const { rerender } = render(<QuestList />);
+  act(() => mockFocusCb!());
+  fireEvent.press(screen.getByText('nearby'));
+  fireEvent.press(screen.getByText('what’s new'));
+  mockUid = 'u2'; rerender(<QuestList />);
+  act(() => mockFocusCb!());
+  expect(refreshNearby).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByText('nearby'));
+  act(() => mockFocusCb!());
+  expect(refreshNearby).toHaveBeenCalledTimes(1);
 });

@@ -1,30 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FeedItem, PostCursor, PostPage } from '../lib/feed';
+import type { FeedItem, PostCursor } from '../lib/feed';
 import { useViewerScope } from './useViewerScope';
 
 type Status = 'idle' | 'loading' | 'ready' | 'error';
-type State = {
+type ListPage<Cursor> = { items: FeedItem[]; next: Cursor | null };
+type State<Cursor> = {
   scope: string; items: FeedItem[]; status: Status; error: unknown;
-  next: PostCursor | null; pages: number; loadingMore: boolean; moreError: boolean; refreshing: boolean;
+  next: Cursor | null; pages: number; loadingMore: boolean; moreError: boolean; refreshing: boolean;
 };
 const EMPTY: FeedItem[] = [];
-const initial = (scope: string, enabled = true): State => ({
+const initial = <Cursor,>(scope: string, enabled = true): State<Cursor> => ({
   scope, items: EMPTY, status: enabled ? 'loading' : 'idle', error: null,
   next: null, pages: 0, loadingMore: false, moreError: false, refreshing: false,
 });
-const pageOf = (result: FeedItem[] | PostPage): PostPage => Array.isArray(result) ? { items: result, next: null } : result;
+const pageOf = <Cursor,>(result: FeedItem[] | ListPage<Cursor>): ListPage<Cursor> => Array.isArray(result) ? { items: result, next: null } : result;
 const merge = (a: FeedItem[], b: FeedItem[]) => {
   const seen = new Set(a.map((item) => item.id));
   return [...a, ...b.filter((item) => { if (seen.has(item.id)) return false; seen.add(item.id); return true; })];
 };
 
-/** Viewer + target-scoped lists. Nonpaged saved/nearby reads share the same lifecycle. A quiet
+/** Viewer + target-scoped lists. Cursors stay opaque to the shared lifecycle. A quiet
  * refresh revalidates the entire loaded page window and commits it atomically, never combining
  * a fresh first page with unverified older rows. Failed refreshes keep the same viewer's data. */
-export function usePostList(userId: string | undefined, enabled: boolean, fetchItems: (id: string, after?: PostCursor) => Promise<FeedItem[] | PostPage>) {
+export function usePostList<Cursor = PostCursor>(userId: string | undefined, enabled: boolean, fetchItems: (id: string, after?: Cursor) => Promise<FeedItem[] | ListPage<Cursor>>) {
   const viewer = useViewerScope();
   const scope = JSON.stringify([viewer.key, userId]);
-  const [state, setState] = useState<State>(() => initial(scope, enabled));
+  const [state, setState] = useState<State<Cursor>>(() => initial<Cursor>(scope, enabled));
   const stateRef = useRef(state);
   stateRef.current = state;
   const alive = useRef(true);
@@ -47,7 +48,7 @@ export function usePostList(userId: string | undefined, enabled: boolean, fetchI
     const previous = stateRef.current;
     const keep = quiet && previous.scope === scope && previous.status === 'ready';
     const pageWindow = keep ? Math.max(1, previous.pages) : 1;
-    setState((prev) => keep ? { ...prev, refreshing: true, loadingMore: false, moreError: false } : initial(scope));
+    setState((prev) => keep ? { ...prev, refreshing: true, loadingMore: false, moreError: false } : initial<Cursor>(scope));
     const current = () => alive.current && identity.current === scope && sequence.current === request;
     try {
       let page = pageOf(await fetchItems(userId));
@@ -63,7 +64,7 @@ export function usePostList(userId: string | undefined, enabled: boolean, fetchI
     } catch (error) {
       if (current()) setState((prev) => keep
         ? { ...prev, refreshing: false, loadingMore: false }
-        : { ...initial(scope), status: 'error', error });
+        : { ...initial<Cursor>(scope), status: 'error', error });
     } finally {
       if (flight.current === operation) flight.current = null;
     }
@@ -98,7 +99,7 @@ export function usePostList(userId: string | undefined, enabled: boolean, fetchI
   const reload = useCallback(() => load(false), [load]);
   const refresh = useCallback(() => load(true), [load]);
   // Effects run after paint: old viewers' rows, cursor and continuation errors never leak.
-  const visible = state.scope === scope && userId && viewer.ready ? state : initial(scope, enabled);
+  const visible = state.scope === scope && userId && viewer.ready ? state : initial<Cursor>(scope, enabled);
   return { items: visible.items, status: visible.status, error: visible.error, reload, refresh,
     hasMore: visible.next !== null, loadingMore: visible.loadingMore, moreError: visible.moreError, refreshing: visible.refreshing, loadMore };
 }

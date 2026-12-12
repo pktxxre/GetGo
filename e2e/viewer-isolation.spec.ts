@@ -43,7 +43,7 @@ for (const surface of ['feed', 'nearby', 'profile', 'detail'] as const) {
     let hold = true;
     await page.route('**/rest/v1/**', async (route) => {
       const path = new URL(route.request().url()).pathname;
-      if (hold && (path.endsWith('/posts') || path.endsWith('/rpc/feed_nearby'))) {
+      if (hold && (path.endsWith('/posts') || path.endsWith('/rpc/feed_nearby_page'))) {
         heldReads++;
         await blocked;
       }
@@ -62,7 +62,7 @@ for (const surface of ['feed', 'nearby', 'profile', 'detail'] as const) {
       if (surface === 'detail' && info.project.name === 'mobile-web') {
         await page.screenshot({ path: '.context/viewer-private-cleared.png', fullPage: true });
       }
-      const nearbyReply = surface === 'nearby' ? page.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/rpc/feed_nearby')) : null;
+      const nearbyReply = surface === 'nearby' ? page.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/rpc/feed_nearby_page')) : null;
       hold = false; release();
       if (surface === 'detail') await expect(page.getByText('this one isn’t in the archive', { exact: true })).toBeVisible();
       if (surface === 'profile') await expect(page.getByText('NO QUESTS YET', { exact: true })).toBeVisible();

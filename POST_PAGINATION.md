@@ -25,8 +25,8 @@ The existing popular/rarest labels still show the time feed; this does not imple
 
 `usePostList` accepts either a page or an unpaginated array. Only page results have a cursor.
 The same loader now pages saved quests using bookmark tuples and a bounded visible-source
-query (see `SAVED_QUESTS.md`). Nearby remains an unpaginated array with its existing 40-row
-limit; distance ordering still needs its own continuation design.
+query (see `SAVED_QUESTS.md`). Nearby now uses its own exact point/ID cursor bound to the
+opted-in browsing origin; see `NEARBY_PAGINATION.md` for the distance and location contract.
 
 Loading more never replaces ready photos with placeholders. Duplicate taps share an in-flight
 guard; replies are deduplicated by post ID. Failure keeps the loaded rows and continuation,
@@ -50,7 +50,7 @@ its frozen ordering and small mounted-page window are unchanged.
 Unit coverage exercises tuple query shape and timestamp precision, lookahead/final pages,
 malformed cursors, retained-content retry, duplicate taps/rows, stale page invalidation,
 atomic multi-page refresh success/failure, account changes and unmount during refresh. Existing
-viewer-isolation and nonpaged saved/nearby refresh tests continue to cover their shared loader.
+viewer-isolation and saved/nearby refresh tests continue to cover their shared loader.
 
 `e2e/post-pages.spec.ts` inserts only synthetic, test-owned posts/photos into the local backend:
 83 public posts share an exact six-decimal timestamp, alongside private/deleted rows. Actual
