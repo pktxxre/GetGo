@@ -103,6 +103,10 @@ a decision recorded above:
 - **Saved pagination follows bookmarks, not posts.** Use the save's timestamp/ID cursor.
   Visible-source inner joins precede the root limit; limit source posts per template so one
   popular quest cannot crowd out another. Hidden sources don't delete saves. See `SAVED_QUESTS.md`.
+- **All bookmarks remain manageable without a source post.** `/saved` reads only own save
+  metadata + public template titles, never hidden post content. Removal retries target the
+  exact listed row ID; confirm current template state so an intervening resave/date survives.
+  See `SAVED_BOOKMARKS.md`.
 - **Unsave is a bookmark removal, not a post deletion.** Keep retries aimed at the same
   account/template DELETE, never a toggle; completion/XP history stays intact. The quest's
   `useQuestSave` coordinates stale reads, identity changes and confirmed cross-page state.

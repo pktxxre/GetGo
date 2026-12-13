@@ -3,6 +3,66 @@
 For the *why* behind decisions, read `CLAUDE.md`, `DESIGN.md`, `SHELL_SPEC.md`, and the
 original `HANDOFF.md`. This file is the running "what do I do next" log — newest update first.
 
+## Update — 2026-12-13: every saved bookmark can be managed without opening a post
+
+Owner said “keep it coming! … keep building.” Added **saved → manage saved quests** (`/saved`).
+Read `SAVED_BOOKMARKS.md` for the metadata, exact-row removal and resave/confirmation contracts.
+
+- The selected saved tab exposes a 44pt management action even if the visible grid is empty
+  or failed. The manager waits for auth restoration, redirects signed-out cold links, keys its
+  content by owner, and has a `/you` Back fallback. It is an owned text list: title + actual
+  saved date (including year), with no post, author, photo, location or unavailable-reason read.
+  Public template metadata is already readable under 002; saves stay own-row RLS under 005.
+  Private/deleted/blocked/missing sources no longer make bookmarks impossible to remove.
+- `fetchSavedBookmarks` reads 30 rows + lookahead, ordered by save timestamp/ID descending.
+  Original microseconds survive; validation/filtering moved unchanged into pure `lib/cursors.ts`
+  and is reused by the existing time feed/saved grid. The new scoped list hook retains pages
+  on failure, retries the same cursor, coalesces taps/deduplicates IDs, and invalidates a late
+  page when a confirmed removal would otherwise let it restore the old row. No offsets.
+- Each row has inline confirmation and **keep it** before sending. `removeSavedBookmark` filters
+  **owner + bookmark ID + template ID**, not a broad template-only deletion. Unknown DELETE/readback
+  outcomes retain the row and **couldn’t confirm removal — try again.**, with cancellation hidden.
+  Retrying the same row cannot delete a later explicit resave. The readback uses `getSavedAt`:
+  absent means publish confirmed unsaved + remove that row; a new saved timestamp means publish
+  that actual date and reload the manager head, not falsely claim empty or delete the new row.
+  Existing template-intent unsave on quest detail is unchanged. No source/completion/XP mutation.
+- Browser checks exposed `/you`'s hidden web pager reporting x=0 on opaque route navigation and
+  switching saved back to quests. It now ignores blurred settle events and restores the selected
+  tab without animation on the next focused frame. A unit case proves a real foreground swipe
+  still works. Management-link space is reserved while inactive so cached photos do not shift.
+- **Verified unit/API:** **477/477 / 66 suites**, clean TypeScript. Coverage includes metadata-only
+  owner filters, lookahead/cursors/failures, exact deletion/readback and newer-date preservation,
+  confirmations/cancel, duplicate taps, scope changes/stale outcomes, retained-page retry,
+  late-page invalidation, detected resaves, the empty saved-tab link and pager focus behavior.
+  **Database:** **340/340 / 29 pgTAP files**, including 11 new actual-role checks for owned
+  unavailable metadata, hidden foreign bookmarks/private posts, exact-row retry after resave
+  and preserved source ordinal/XP. Existing migrations unchanged; no schema reset or new migration.
+- Six new browser cases passed both layouts against a fresh export. Thirty-five synthetic saves
+  have private/deleted/blocked/missing sources, with one original visible quest and foreign-owner
+  bookmarks. Cancel, lose DELETE before/after actual commit, retain/retry the exact row, then
+  exhaust a continuation GET outage and reach every remaining save after an earlier removal.
+  Hidden captions/images and foreign saves stay absent. Another case loses post-delete readback,
+  explicitly resaves via actual quest UI in a second tab, retries the old ID and confirms the
+  new ID/date remain and reappear. Returning preserves the selected saved tab. Source post/ordinal
+  history remains. Extras use dependent exact-ID cleanup before shared account teardown.
+- Full fresh-export browser suite **70/70** passed. After final reserved-link geometry, **2/2**
+  fresh-export removal/return checks and **21/21** targeted unit checks passed again. Initial
+  pre-fix run reproduced the pager
+  return bug, then was stopped; fixture cleanup completed. The added unit check initially picked
+  a wrapper without its handler; it now uses the same pagingEnabled + fireEvent pattern as the
+  existing quest-pager tests. No force/JS clicks or production test bypass. Logs:
+  `.context/bookmark-manager-{jest-final,tsc-final,pgtap}.log`,
+  `.context/bookmark-manager-e2e-{return,final,geometry}.log` and
+  `.context/bookmark-manager-geometry-unit.log`; screenshot
+  `.context/bookmark-manager-removal-retry.png` (inspected). Local Supabase left running.
+
+**Scope / next:** no new dependency, table/policy/grant, privileged RPC, persistent content cache,
+offline mutation queue, realtime sync, public photo erasure, bulk deletion, fake launch content,
+hosted write, version bump, push or deployment. Native interaction/large-list performance QA
+remains open; the web pager fix's actual-device behavior should be checked there. Useful next:
+run the existing isolated iOS interaction harness and extend coverage to auth/log/manager return.
+Real completed-post launch catalog photos and hosted SMTP still need the owner.
+
 ## Update — 2026-12-12: author profiles refresh their full window and block preference on return
 
 Owner said “keep it coming! … keep building.” Fixed the byline-profile freshness gap without

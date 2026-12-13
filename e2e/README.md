@@ -96,6 +96,13 @@ settings visit cannot restore the signed-out identity. Mobile and desktop run bo
 
 ## Results and limitations
 
+`saved-bookmarks.spec.ts` manages all owned metadata, including 35 bookmarks with private,
+deleted, blocked or missing sources. It confirms/cancels, drops DELETE before/after commit,
+retries exact row IDs, pages through a GET outage after an earlier removal, and returns to the
+saved tab. Another case resaves via actual quest UI in a second tab during lost removal
+confirmation, then proves retry cannot delete the new row/date. Hidden content and foreign
+bookmarks remain absent. See `SAVED_BOOKMARKS.md`.
+
 `author-profile-refresh.spec.ts` returns to an 80-post author browse through a failed second
 refresh page, retains the complete old window, then revalidates it on a later return. It also
 changes a block through real UI in another tab, returns to the cached profile, unblocks via

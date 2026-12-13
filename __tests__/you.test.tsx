@@ -6,10 +6,11 @@ import type { FeedItem } from '../lib/feed';
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 let mockFocus: () => void;
+let mockBlur: (() => void) | undefined;
 const mockRefresh = jest.fn();
 const mockSavedRefresh = jest.fn();
 jest.mock('expo-router', () => ({
-  useFocusEffect: (cb: () => void) => { mockFocus = cb; },
+  useFocusEffect: (cb: () => void | (() => void)) => { mockFocus = () => { mockBlur = cb() || undefined; }; },
   router: { push: (...a: any[]) => mockPush(...a), replace: (...a: any[]) => mockReplace(...a) },
   useRouter: () => ({ push: mockPush, replace: mockReplace, back: jest.fn(), canGoBack: () => false }),
 }));
@@ -42,6 +43,7 @@ const item = (id: string): FeedItem => ({
 });
 
 beforeEach(() => {
+  mockBlur = undefined;
   mockSession = { user: { id: 'u1' } };
   mockState = { items: [item('p1')], status: 'ready', reload };
   mockSaved = { items: [], status: 'idle', reload: savedReload };
@@ -119,4 +121,27 @@ describe('YouScreen (self profile)', () => {
     render(<YouScreen />);
     expect(screen.queryByText('did a thing')).toBeNull();
   });
+});
+
+it('opens bookmark management from the selected saved tab, even without any visible saved sources', async () => {
+  mockSaved = { items: [], status: 'ready', reload: savedReload };
+  render(<YouScreen />); await screen.findByText('@scenic_route');
+  expect(screen.queryByText('manage saved quests')).toBeNull();
+  fireEvent.press(screen.getByText('saved'));
+  fireEvent.press(screen.getByRole('button', { name: 'manage saved quests' }));
+  expect(mockPush).toHaveBeenCalledWith('/saved');
+});
+
+it('ignores background pager zero-offset events and keeps the selected saved tab on return', async () => {
+  render(<YouScreen />); await screen.findByText('@scenic_route');
+  act(() => mockFocus());
+  fireEvent.press(screen.getByText('saved'));
+  act(() => mockBlur?.());
+  const pager = screen.UNSAFE_getAllByProps({ pagingEnabled: true })[0];
+  fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
+  expect(screen.getByRole('tab', { name: 'saved' }).props.accessibilityState.selected).toBe(true);
+  act(() => mockFocus());
+  expect(screen.getByRole('tab', { name: 'saved' }).props.accessibilityState.selected).toBe(true);
+  fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
+  expect(screen.getByRole('tab', { name: 'quests' }).props.accessibilityState.selected).toBe(true);
 });

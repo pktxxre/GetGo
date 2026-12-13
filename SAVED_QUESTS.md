@@ -45,7 +45,8 @@ is an error, never a fallback to today's date. Confirmed same-template events ca
 to neighbouring pages; dates clear on removal/account changes with the bookmark state.
 
 The SaveStamp animation is unchanged. This work does not add offline queues, cross-device
-realtime synchronization or an editor for bookmarks whose template has no visible source post.
+realtime synchronization. A separate text-only bookmark manager now handles saves without a
+visible source post; see `SAVED_BOOKMARKS.md`.
 No automatic background save/removal is introduced.
 
 ## Older saves and source visibility
@@ -73,8 +74,9 @@ not just the first 40. Changing account clears every loaded page and its cursor.
 
 The empty state says **no saved quests to show**, with **saved quests appear here while a post
 is available to you.** It does not claim that no bookmarks exist when their sources are hidden.
-Those bookmarks are retained, not automatically deleted. Managing a bookmark without any
-visible source remains outside this screen's current controls. No schema/RLS/grants, new RPC,
+Those bookmarks are retained, not automatically deleted. The selected saved tab now links to
+**manage saved quests**, a separate owned metadata list that can remove a precise bookmark
+without opening a post. See `SAVED_BOOKMARKS.md`. No schema/RLS/grants, new RPC,
 background mutation, offline queue or cross-device realtime synchronization was added.
 
 ## Verification

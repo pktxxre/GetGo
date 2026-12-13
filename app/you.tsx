@@ -65,6 +65,9 @@ export default function YouScreen() {
   const [active, setActive] = useState(0);
   const pager = useRef<ScrollView>(null);
   const scrollX = useRef(new Animated.Value(0)).current;
+  const pageFocused = useRef(true);
+  const pagerPosition = useRef({ active, width });
+  pagerPosition.current = { active, width };
 
   const quests = useUserPosts(uid);
   // Saved loads lazily — only once you actually reach the saved tab (mirrors nearby).
@@ -73,11 +76,21 @@ export default function YouScreen() {
   const savedLoaded = useRef(false);
   savedLoaded.current = saved.status !== 'idle';
   useFocusEffect(useCallback(() => {
-    if (!firstFocus.current || firstFocus.current.uid !== uid) { firstFocus.current = { uid }; return; }
-    if (!uid) return;
-    void quests.refresh();
-    if (savedLoaded.current) void saved.refresh();
-  }, [uid, quests.refresh, saved.refresh]));
+    pageFocused.current = true;
+    // Opaque stack pages hide this pager on web, which can reset its DOM scroll offset.
+    // Restore the selected tab once visible; a background zero-offset event is not a swipe.
+    const frame = requestAnimationFrame(() => {
+      const position = pagerPosition.current;
+      pager.current?.scrollTo({ x: position.active * position.width, animated: false });
+      scrollX.setValue(position.active * position.width);
+    });
+    if (!firstFocus.current || firstFocus.current.uid !== uid) firstFocus.current = { uid };
+    else if (uid) {
+      void quests.refresh();
+      if (savedLoaded.current) void saved.refresh();
+    }
+    return () => { pageFocused.current = false; cancelAnimationFrame(frame); };
+  }, [uid, quests.refresh, saved.refresh, scrollX]));
 
   // Title with your handle. Prefer a direct lookup (covers the empty-log case), fall back to a
   // fetched post's author.
@@ -147,6 +160,7 @@ export default function YouScreen() {
   };
 
   const onPageSettled = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!pageFocused.current) return;
     const index = Math.round(e.nativeEvent.contentOffset.x / width);
     if (index !== active) setActive(index);
     endJump();
@@ -215,6 +229,7 @@ export default function YouScreen() {
                   reload={isSaved ? saved.reload : quests.reload}
                   isSaved={isSaved}
                   paging={i === active ? (isSaved ? saved : quests) : undefined}
+                  manageSaved={isSaved && i === active}
                 />
               )}
             </View>
@@ -234,6 +249,7 @@ function LogPage({
   isSaved,
   bottomInset,
   paging,
+  manageSaved,
 }: {
   items: ReturnType<typeof useUserPosts>['items'];
   status: string;
@@ -242,6 +258,7 @@ function LogPage({
   isSaved: boolean;
   bottomInset: number;
   paging?: ListContinuationState;
+  manageSaved?: boolean;
 }) {
   // 'idle' is saved's pre-fetch tick; treat it as loading so there's no empty flash.
   const showLoading = useDelayedLoading(status === 'loading' || (isSaved && status === 'idle'));
@@ -256,6 +273,11 @@ function LogPage({
       contentContainerStyle={[styles.pageContent, { paddingBottom: bottomInset + space.xxl }]}
       showsVerticalScrollIndicator={false}
     >
+      {/* Keep the neighbouring cached grid in place while swiping; only the selected tab
+          exposes the action, but its space does not appear/disappear under the photos. */}
+      {isSaved ? <View style={styles.manageSpace}>{manageSaved ? <Pressable onPress={() => router.push('/saved')} accessibilityRole="button" style={styles.manageTarget}>
+        <Text style={styles.settingsLink}>manage saved quests</Text>
+      </Pressable> : null}</View> : null}
       {status === 'ready' && items.length > 0 ? <Masonry items={items} columns={columns} /> : null}
       {status === 'ready' ? <ListContinuation paging={paging} /> : null}
 
@@ -322,5 +344,7 @@ const styles = StyleSheet.create({
   emptyLine: { ...type.microLabel, color: color.inkMuted },
   emptyHint: { ...type.secondary, color: color.inkMuted, textAlign: 'center', maxWidth: 280 },
   retryHit: { alignSelf: 'flex-start' },
+  manageTarget: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center', marginBottom: space.sm },
+  manageSpace: { minHeight: 44 + space.sm },
   retry: { ...type.dataLine, color: color.ink, textDecorationLine: 'underline', marginTop: space.sm },
 });

@@ -95,6 +95,8 @@ test('cold detail and signed-out log have working exits', async ({ page, scenari
   await expect(page).toHaveURL((url) => url.pathname === '/');
   await page.goto('/settings');
   await expect(page).toHaveURL((url) => url.pathname === '/');
+  await page.goto('/saved');
+  await expect(page).toHaveURL((url) => url.pathname === '/');
 });
 
 // Regression: ISSUE-001 — native accessibilityState was not emitted as aria-selected on web.
