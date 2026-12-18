@@ -50,6 +50,22 @@ it('keeps a lost outcome inline and retries the original post ID', async () => {
   expect(mockDelete.mock.calls).toEqual([['p1'], ['p1']]);
 });
 
+it('does not offer keep it after a removal may already have committed', async () => {
+  let reject!: (reason: Error) => void;
+  mockDelete.mockImplementationOnce(() => new Promise<void>((_resolve, fail) => { reject = fail; }));
+  render(control());
+  fireEvent.press(screen.getByText('remove this post'));
+  expect(screen.getByRole('button', { name: 'keep it' })).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'remove post for good' }));
+  await act(async () => reject(new Error('response lost after commit')));
+  expect(screen.getByText('couldn’t confirm removal — try again to check.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'keep it' })).toBeNull();
+  expect(mockReplace).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByRole('button', { name: 'remove post for good' }));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/you'));
+  expect(mockDelete.mock.calls).toEqual([['p1'], ['p1']]);
+});
+
 it('suppresses a late response after the author signs out', async () => {
   let finish!: () => void;
   mockDelete.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));

@@ -31,6 +31,21 @@ it('stays lazy, reuses the opted-in origin on continuation/retry, and refreshes 
   expect(mockCoords).toHaveBeenCalledTimes(1);
 });
 
+it('retries a failed first read without moving its opted-in origin; explicit reload reanchors', async () => {
+  mockPage.mockRejectedValueOnce(new Error('offline'));
+  const { result } = renderHook(() => useNearby(true));
+  await waitFor(() => expect(result.current.status).toBe('error'));
+  const moved = { lon: -0.2, lat: 51.5 };
+  mockCoords.mockResolvedValue(moved);
+  await act(async () => { await result.current.refresh(); });
+  expect(result.current.status).toBe('ready');
+  expect(mockPage).toHaveBeenLastCalledWith(origin, { after: undefined });
+  expect(mockCoords).toHaveBeenCalledTimes(1);
+  await act(async () => { await result.current.reload(); });
+  expect(mockPage).toHaveBeenLastCalledWith(moved, { after: undefined });
+  expect(mockCoords).toHaveBeenCalledTimes(2);
+});
+
 it('clears every page on identity change, rejects old captured retries, and reuses an established origin', async () => {
   const { result, rerender } = renderHook(() => useNearby(true));
   await waitFor(() => expect(result.current.status).toBe('ready'));

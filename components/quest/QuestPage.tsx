@@ -59,7 +59,8 @@ export function QuestPage({
   const previewOwner = useRef({ key: viewer.key, invalidated: false });
   if (previewOwner.current.key !== viewer.key) previewOwner.current.invalidated = true;
   const insets = useSafeAreaInsets();
-  // On iOS the sheet already starts below the status bar; on Android it covers the full screen.
+  // iOS keeps the photograph near the screen edge; the host's back chip separately respects
+  // the safe area. A transparent modal does not move the hero below the status bar.
   const heroTop = Platform.OS === 'ios' ? space.md : insets.top + space.xs;
 
   const [removeSaveScope, setRemoveSaveScope] = useState<string | null>(null);

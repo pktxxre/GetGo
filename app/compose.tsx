@@ -11,6 +11,7 @@ import { captureLocation, type CapturedLocation } from '../lib/location';
 import { BackLink } from '../components/shell/BackLink';
 import { GradedImage } from '../components/GradedImage';
 import { AuthSheet } from '../components/auth/AuthSheet';
+import { fetchMyHandle, isHandleRequired } from '../lib/profile';
 import { PostRecoveryGate } from '../components/compose/PostRecoveryGate';
 
 /**
@@ -56,6 +57,15 @@ function ComposeForm() {
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showAuth, setShowAuth] = useState(false);
+  // A restored session may never have claimed a handle; a post needs a byline (034). Resume
+  // that onboarding for exactly this account, then post — no code, no new draft.
+  const [resumeUid, setResumeUid] = useState<string | null>(null);
+  const [checkingHandle, setCheckingHandle] = useState(false);
+  const checking = useRef(false);
+  const handleReady = useRef<string | null>(null);
+  // Set when a post follows a completed resume. A second refusal then is an error, not another
+  // sheet: a read that disagrees with create_post must never loop sheet → post → sheet.
+  const afterResume = useRef(false);
   const [locked, setLocked] = useState(false);
   const draft = useRef<PostDraft | null>(null);
   const sending = useRef(false);
@@ -144,8 +154,20 @@ function ComposeForm() {
         neighbourhood: isRedo ? null : location?.neighbourhood ?? null,
       }, submission);
       if (alive.current) router.replace(`/quest/${result.post.id}`);
-    } catch {
-      if (alive.current) {
+    } catch (e) {
+      if (alive.current && isHandleRequired(e) && !afterResume.current) {
+        // Definitive refusal before any insert: same draft, same uploads, once a handle exists.
+        handleReady.current = null;
+        setLocked(submission.locked);
+        setPosting(false);
+        const { data } = await supabase.auth.getSession();
+        if (alive.current && data.session?.user?.id) setResumeUid(data.session.user.id);
+      } else if (alive.current && isHandleRequired(e)) {
+        handleReady.current = null;
+        setLocked(submission.locked);
+        setPosting(false);
+        setError('couldn’t post that — give it another go.');
+      } else if (alive.current) {
         setError(submission.locked
           ? 'your post may have gone through. try again to check — your draft is kept.'
           : 'couldn’t post that — give it another go.');
@@ -157,15 +179,38 @@ function ComposeForm() {
     }
   };
 
-  const onPostPress = () => {
-    if (session?.user?.id) post();
-    else setShowAuth(true); // a stranger commits → auth → the post completes
+  const onPostPress = async () => {
+    afterResume.current = false; // a fresh tap may route to onboarding again
+    const uid = session?.user?.id;
+    if (!uid) { setShowAuth(true); return; } // a stranger commits → auth → the post completes
+    if (handleReady.current === uid) { post(); return; }
+    // Check the byline before preparing/uploading anything. A failed read is not "no handle".
+    if (checking.current || sending.current) return;
+    checking.current = true;
+    setError(null);
+    setCheckingHandle(true);
+    try {
+      const handle = await fetchMyHandle(uid);
+      if (!alive.current) return;
+      if (handle) { handleReady.current = uid; post(); }
+      else setResumeUid(uid);
+    } catch {
+      if (alive.current) setError('couldn’t check your profile — give it another go.');
+    } finally {
+      checking.current = false;
+      if (alive.current) setCheckingHandle(false);
+    }
   };
 
   const onAuthed = async () => {
     setShowAuth(false);
+    setResumeUid(null);
     const { data } = await supabase.auth.getSession();
-    if (data.session?.user?.id) post();
+    const uid = data.session?.user?.id;
+    if (!uid) return;
+    handleReady.current = uid; // AuthSheet only completes once this account has a handle
+    afterResume.current = true;
+    post();
   };
 
   return (
@@ -282,7 +327,15 @@ function ComposeForm() {
           {/* Privacy is per-post (CLAUDE.md). A mono two-state pick, not an account setting. */}
           <View style={styles.visRow}>
             {(['public', 'private'] as const).map((v) => (
-              <Pressable key={v} onPress={() => edit(() => setVisibility(v))} disabled={locked} hitSlop={8} accessibilityRole="button">
+              <Pressable
+                key={v}
+                onPress={() => edit(() => setVisibility(v))}
+                disabled={locked}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityState={{ selected: visibility === v, disabled: locked }}
+                style={styles.visibilityTarget}
+              >
                 <Text style={[styles.visOption, visibility === v && styles.visOptionActive]}>{v.toUpperCase()}</Text>
               </Pressable>
             ))}
@@ -302,17 +355,20 @@ function ComposeForm() {
       <View style={[styles.actionBar, { paddingBottom: insets.bottom + space.md }]}>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Pressable
-          style={[styles.postButton, (!photo || posting || locating) && styles.postButtonDisabled]}
+          style={[styles.postButton, (!photo || posting || locating || checkingHandle) && styles.postButtonDisabled]}
           onPress={onPostPress}
-          disabled={!photo || posting || locating}
+          disabled={!photo || posting || locating || checkingHandle}
           accessibilityRole="button"
           accessibilityLabel="post it"
         >
-          <Text style={styles.postLabel}>{posting ? 'posting…' : 'post it'}</Text>
+          <Text style={styles.postLabel}>{posting ? 'posting…' : checkingHandle ? 'checking…' : 'post it'}</Text>
         </Pressable>
       </View>
 
       {showAuth ? <AuthSheet title="post it to your log" onClose={() => setShowAuth(false)} onAuthed={onAuthed} /> : null}
+      {!showAuth && resumeUid && resumeUid === session?.user?.id ? (
+        <AuthSheet title="post it to your log" resumeUid={resumeUid} onClose={() => setResumeUid(null)} onAuthed={onAuthed} />
+      ) : null}
     </KeyboardAvoidingView>
   );
 }
@@ -436,6 +492,7 @@ const styles = StyleSheet.create({
   costPrefix: { ...type.dataLine, color: color.inkMuted },
   costInput: { ...type.dataLine, color: color.ink, minWidth: 56, textAlign: 'right', padding: 0 },
   visRow: { flexDirection: 'row', gap: space.xl },
+  visibilityTarget: { minHeight: 44, justifyContent: 'center' },
   visOption: { ...type.dataLine, color: color.inkMuted },
   visOptionActive: { color: color.ink },
   agree: { ...type.secondary, color: color.inkMuted, marginTop: space.sm },

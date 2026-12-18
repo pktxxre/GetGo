@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, screen, userEvent, waitFor } from '@testing-library/react-native';
 const mockFetch = jest.fn();
 const mockUnblock = jest.fn();
 const mockReplace = jest.fn();
@@ -33,15 +33,16 @@ it('waits for auth restoration, and redirects an anonymous deep link without rea
 });
 
 it('confirms explicitly, cancels without writing, then removes only the acknowledged account', async () => {
+  const user = userEvent.setup();
   mockFetch.mockResolvedValue(page([a, b]));
   render(<BlockedAccountsScreen />);
-  fireEvent.press(await screen.findByLabelText('unblock @alice'));
+  await user.press(await screen.findByLabelText('unblock @alice'));
   expect(screen.getByText(/unblock @alice\?/)).toBeTruthy();
   expect(mockUnblock).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByText('keep blocked'));
+  await user.press(screen.getByText('keep blocked'));
   expect(screen.queryByText(/unblock @alice\?/)).toBeNull();
-  fireEvent.press(screen.getByLabelText('unblock @alice'));
-  fireEvent.press(screen.getByLabelText('unblock @alice'));
+  await user.press(screen.getByLabelText('unblock @alice'));
+  await user.press(screen.getByLabelText('unblock @alice'));
   await waitFor(() => expect(screen.queryByText('@alice')).toBeNull());
   expect(screen.getByText('@bea')).toBeTruthy();
   expect(mockUnblock).toHaveBeenCalledWith('me', 'a');

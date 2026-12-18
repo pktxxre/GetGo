@@ -215,7 +215,9 @@ export default function QuestList() {
               bottomInset={insets.bottom}
               items={i === NEARBY_INDEX ? nearby.items : feed.items}
               status={i === NEARBY_INDEX ? nearby.status : feed.status}
-              reload={i === NEARBY_INDEX ? nearby.reload : feed.reload}
+              // A transport retry keeps the opted-in origin. Only denial retry or the
+              // ready-state "update location" action should capture a new position.
+              reload={i === NEARBY_INDEX ? (nearby.status === 'error' ? nearby.refresh : nearby.reload) : feed.reload}
               isNearby={i === NEARBY_INDEX}
               paging={i === active ? (i === NEARBY_INDEX ? nearby : feed) : undefined}
               pageLabel={tab}

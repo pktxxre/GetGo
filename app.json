@@ -10,7 +10,7 @@
     "backgroundColor": "#F3EEE4",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.getgo.app",
+      "bundleIdentifier": "com.getgosidequesting.app",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       },
@@ -44,7 +44,7 @@
       }
     },
     "android": {
-      "package": "com.getgo.app",
+      "package": "com.getgosidequesting.app",
       "adaptiveIcon": {
         "backgroundColor": "#F3EEE4",
         "foregroundImage": "./assets/android-icon-foreground.png",

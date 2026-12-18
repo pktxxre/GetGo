@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { color, layout, space, type } from '../../theme/tokens';
 import { useSession } from '../../lib/auth';
@@ -21,77 +21,166 @@ export function AuthSheet({
   onClose,
   onAuthed,
   title = 'save it to your log',
+  resumeUid,
 }: {
   onClose: () => void;
   onAuthed: () => void;
   /** Names what signing in is *for*. Defaults to the save gate; `you` and `post` pass their own. */
   title?: string;
+  /**
+   * Resume unfinished onboarding for an already-restored session: skip email/code entirely
+   * (there is no code to replay) and start at a fresh profile read for exactly this account.
+   * Ignored unless it is the current session's user.
+   */
+  resumeUid?: string;
 }) {
-  const { sendCode, verifyCode } = useSession();
-  const [step, setStep] = useState<'email' | 'code' | 'handle'>('email');
+  const { session, sendCode, verifyCode } = useSession();
+  const uid = session?.user.id ?? null;
+  const currentUid = useRef(uid);
+  currentUid.current = uid;
+  const resuming = useRef(!!resumeUid && resumeUid === uid).current;
+  const [step, setStep] = useState<'email' | 'code' | 'profile' | 'handle'>(resuming ? 'profile' : 'email');
   const [email, setEmail] = useState('');
   const [codeText, setCodeText] = useState('');
   const [handleText, setHandleText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [verifiedUid, setVerifiedUid] = useState<string | null>(resuming ? uid : null);
+  const alive = useRef(true);
+  const flight = useRef<object | null>(null);
+  const completed = useRef(false);
+  const profileAttempted = useRef(false);
+  const flow = useRef({ entryUid: uid, observedUid: uid, candidateUid: null as string | null,
+    owner: (resuming ? uid : null) as string | null, verifying: false, invalid: false });
+  // Preserve the expected anonymous → verified transition, not arbitrary account changes.
+  // Invalidate during render so old inputs/replies cannot survive until an effect runs.
+  if (uid !== flow.current.observedUid) {
+    if (uid && uid === flow.current.owner) { /* confirmed OTP identity arrived via the provider */ }
+    else if (flow.current.verifying && flow.current.entryUid === null &&
+      flow.current.observedUid === null && flow.current.candidateUid === null && uid) flow.current.candidateUid = uid;
+    else flow.current.invalid = true;
+    flow.current.observedUid = uid;
+  }
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const live = () => alive.current && !flow.current.invalid;
+  const owns = (owner: string) => live() && flow.current.owner === owner && currentUid.current === owner;
+  const begin = () => {
+    if (!live() || flight.current || completed.current) return null;
+    const operation = {};
+    flight.current = operation;
+    setError(null); setBusy(true);
+    return operation;
+  };
+  const end = (operation: object) => {
+    if (flight.current !== operation) return;
+    flight.current = null;
+    if (live()) setBusy(false);
+  };
+  const finish = (owner: string) => {
+    if (!owns(owner) || completed.current) return;
+    completed.current = true;
+    onAuthed();
+  };
+  const close = () => { alive.current = false; onClose(); };
 
   const send = async () => {
-    setError(null);
-    setBusy(true);
+    const operation = begin();
+    if (!operation) return;
     try {
       await sendCode(email);
-      setStep('code');
+      if (live()) setStep('code');
     } catch {
-      setError('that email didn’t work. check it and try again.');
-    } finally {
-      setBusy(false);
-    }
+      if (live()) setError('that email didn’t work. check it and try again.');
+    } finally { end(operation); }
   };
 
   const verify = async () => {
-    setError(null);
-    setBusy(true);
+    if (flow.current.owner) return;
+    const operation = begin();
+    if (!operation) return;
+    flow.current.verifying = true;
     try {
-      await verifyCode(email, codeText);
-      // First sign-in? No handle yet → claim one before we're done. Returning user → straight in.
-      const existing = await fetchMyHandle();
-      if (existing) onAuthed();
-      else setStep('handle');
+      const owner = await verifyCode(email, codeText);
+      if (!live()) return;
+      if ((currentUid.current && currentUid.current !== owner) ||
+        (flow.current.candidateUid && flow.current.candidateUid !== owner)) {
+        flow.current.invalid = true;
+        setBusy(false);
+        return;
+      }
+      flow.current.owner = owner;
+      end(operation);
+      setVerifiedUid(owner);
+      setCodeText(''); // A verified code is consumed; profile retries must never replay it.
+      setStep('profile');
     } catch {
-      setError('that code didn’t match. check it, or send a new one.');
+      if (live() && currentUid.current === flow.current.entryUid) setError('that code didn’t match. check it, or send a new one.');
+      else if (live()) { flow.current.invalid = true; setBusy(false); }
     } finally {
-      setBusy(false);
+      flow.current.verifying = false;
+      end(operation);
     }
   };
 
+  const checkProfile = async () => {
+    if (!verifiedUid || !owns(verifiedUid)) return;
+    const operation = begin();
+    if (!operation) return;
+    let existing: string | null;
+    try { existing = await fetchMyHandle(verifiedUid); }
+    catch {
+      if (owns(verifiedUid)) setError(resuming ? 'we couldn’t load your profile. try again.' : 'your code worked, but we couldn’t load your profile. try again.');
+      return;
+    } finally { end(operation); }
+    if (!owns(verifiedUid)) return;
+    if (existing) finish(verifiedUid);
+    else setStep('handle');
+  };
+  useEffect(() => {
+    if (step === 'profile' && verifiedUid && uid === verifiedUid && !profileAttempted.current && live()) {
+      profileAttempted.current = true;
+      void checkProfile();
+    }
+  }, [step, uid, verifiedUid]);
+
   const claim = async () => {
+    if (!verifiedUid || !owns(verifiedUid)) return;
     const invalid = validateHandle(handleText);
     if (invalid) {
       setError(invalid);
       return;
     }
-    setError(null);
-    setBusy(true);
-    try {
-      await claimHandle(handleText);
-      onAuthed();
-    } catch (e) {
-      setError(e instanceof HandleTakenError ? 'that one’s taken. try another.' : 'couldn’t save that — give it another go.');
-    } finally {
-      setBusy(false);
-    }
+    const operation = begin();
+    if (!operation) return;
+    try { await claimHandle(handleText, verifiedUid); }
+    catch (e) {
+      if (owns(verifiedUid)) setError(e instanceof HandleTakenError ? 'that one’s taken. try another.' : 'couldn’t save that — give it another go.');
+      return;
+    } finally { end(operation); }
+    finish(verifiedUid);
   };
 
   return (
     <View style={styles.overlay}>
       <View style={styles.sheet}>
-        <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="close">
+        <Pressable onPress={close} hitSlop={12} accessibilityRole="button" accessibilityLabel="close">
           <Text style={styles.close}>← BACK</Text>
         </Pressable>
 
-        <Text style={styles.title}>{step === 'handle' ? 'pick your handle' : title}</Text>
+        {flow.current.invalid ? <Text style={styles.body}>your sign-in changed — close this and try again.</Text> : <>
+        <Text style={styles.title}>{step === 'handle' ? 'pick your handle' : step === 'profile' ? 'finish signing in' : title}</Text>
 
-        {step === 'code' ? (
+        {step === 'profile' ? (
+          <>
+            <Text style={styles.body}>{resuming ? 'you’re signed in — just checking your profile.' : 'no need to enter your code again.'}</Text>
+            {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
+            <Pressable style={[styles.button, (busy || !error) && styles.buttonDisabled]}
+              disabled={busy || !error || uid !== verifiedUid} onPress={checkProfile}
+              accessibilityRole="button" accessibilityLabel="retry profile">
+              <Text style={styles.buttonLabel}>{busy || !error ? 'checking…' : 'retry profile'}</Text>
+            </Pressable>
+          </>
+        ) : step === 'code' ? (
           <>
             <Text style={styles.body}>we sent a code to {email}.</Text>
             <TextInput
@@ -104,6 +193,7 @@ export function AuthSheet({
               inputMode="numeric"
               maxLength={6}
               autoFocus
+              editable={!busy}
               accessibilityLabel="6-digit code"
             />
             {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -115,7 +205,7 @@ export function AuthSheet({
             >
               <Text style={styles.buttonLabel}>{busy ? 'checking…' : 'let me in'}</Text>
             </Pressable>
-            <Pressable onPress={() => { setStep('email'); setCodeText(''); setError(null); }} hitSlop={8}>
+            <Pressable disabled={busy} onPress={() => { if (live() && !flight.current) { setStep('email'); setCodeText(''); setError(null); } }} hitSlop={8}>
               <Text style={styles.secondary}>use a different email</Text>
             </Pressable>
           </>
@@ -135,6 +225,7 @@ export function AuthSheet({
                 autoComplete="username-new"
                 maxLength={20}
                 autoFocus
+                editable={!busy}
                 accessibilityLabel="your handle"
               />
             </View>
@@ -162,6 +253,7 @@ export function AuthSheet({
               keyboardType="email-address"
               inputMode="email"
               autoFocus
+              editable={!busy}
               accessibilityLabel="your email"
             />
             {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -175,6 +267,7 @@ export function AuthSheet({
             </Pressable>
           </>
         )}
+        </>}
       </View>
     </View>
   );

@@ -21,8 +21,8 @@ type AuthContextValue = {
   initializing: boolean;
   /** send a login code to this email (creates the user if new). */
   sendCode: (email: string) => Promise<void>;
-  /** verify the 6-digit code; on success the session lands via onAuthStateChange. */
-  verifyCode: (email: string, token: string) => Promise<void>;
+  /** Return the verified identity for follow-up work; session state still comes from events. */
+  verifyCode: (email: string, token: string) => Promise<string>;
   signOut: () => Promise<void>;
 };
 
@@ -58,8 +58,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (error) throw error;
       },
       verifyCode: async (email, token) => {
-        const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: token.trim(), type: 'email' });
+        const { data, error } = await supabase.auth.verifyOtp({ email: email.trim(), token: token.trim(), type: 'email' });
         if (error) throw error;
+        const uid = data.session?.user.id;
+        if (!uid || data.user?.id !== uid) throw new Error('verification did not establish a session');
+        return uid;
       },
       signOut: async () => {
         const { error } = await supabase.auth.signOut();

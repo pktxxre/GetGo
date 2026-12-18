@@ -121,3 +121,47 @@ it('fails closed on corrupt local records and provides an explicit scoped reset'
   fireEvent.press(screen.getByText('forget the reminder'));
   expect(await screen.findByText('new composer')).toBeTruthy();
 });
+
+describe('kept attempt refused for a missing handle (034)', () => {
+  const refusal = { code: 'GG001', message: 'pick a handle before posting' };
+  function MockSheet({ onAuthed, onClose, resumeUid }: any) {
+    return <><Text>resume for {resumeUid}</Text><Text onPress={onAuthed}>handle claimed</Text><Text onPress={onClose}>close sheet</Text></>;
+  }
+  beforeAll(() => {
+    jest.spyOn(require('../components/auth/AuthSheet'), 'AuthSheet').mockImplementation(MockSheet as any);
+  });
+
+  it('resumes onboarding, then re-checks the same frozen request', async () => {
+    await keepPendingPost(record());
+    mockRecover.mockRejectedValueOnce(refusal);
+    render(gate());
+    fireEvent.press(await screen.findByLabelText('check post'));
+    expect(await screen.findByText('resume for u1')).toBeTruthy();
+    fireEvent.press(screen.getByText('handle claimed'));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(`/quest/${id}`));
+    expect(mockRecover).toHaveBeenCalledTimes(2);
+    expect(mockRecover.mock.calls[1][0]).toEqual(mockRecover.mock.calls[0][0]);
+  });
+
+  it('a second refusal after resuming is an error, not another sheet', async () => {
+    await keepPendingPost(record());
+    mockRecover.mockRejectedValue(refusal);
+    render(gate());
+    fireEvent.press(await screen.findByLabelText('check post'));
+    fireEvent.press(await screen.findByText('handle claimed'));
+    expect(await screen.findByText(/couldn’t check that/)).toBeTruthy();
+    expect(screen.queryByText('resume for u1')).toBeNull();
+    expect(mockRecover).toHaveBeenCalledTimes(2);
+    expect(await loadPendingPosts('u1')).toHaveLength(1); // the reminder is still kept
+  });
+
+  it('closing the sheet keeps the attempt on the recovery page', async () => {
+    await keepPendingPost(record());
+    mockRecover.mockRejectedValueOnce(refusal);
+    render(gate());
+    fireEvent.press(await screen.findByLabelText('check post'));
+    fireEvent.press(await screen.findByText('close sheet'));
+    expect(screen.getByText('quiet corner')).toBeTruthy();
+    expect(await loadPendingPosts('u1')).toHaveLength(1);
+  });
+});

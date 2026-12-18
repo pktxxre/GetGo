@@ -173,6 +173,21 @@ export function createPostDraft(): PostDraft {
       paths.push(key);
       if (uploaded.has(i)) continue;
       const bucket = supabase.storage.from(PHOTOS_BUCKET);
+      if (attempted.has(key)) {
+        // A failed acknowledgement may already have stored these immutable bytes. Confirm
+        // the existing key before resending a large photo; only a confirmed 404 needs upload.
+        const info = await bucket.info(key);
+        active();
+        if (info.error) {
+          if (String((info.error as { statusCode?: string }).statusCode) !== '404') throw info.error;
+        } else {
+          if (info.data?.size !== prepared[i].bytes.byteLength || info.data?.contentType !== 'image/jpeg') {
+            throw new Error('could not confirm the uploaded photo');
+          }
+          uploaded.add(i);
+          continue;
+        }
+      }
       attempted.add(key); // Include a request whose response may be lost after the upload landed.
       const { error } = await bucket.upload(key, prepared[i].bytes, { contentType: 'image/jpeg', upsert: false });
       active();

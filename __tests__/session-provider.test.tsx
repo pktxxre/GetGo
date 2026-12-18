@@ -102,3 +102,20 @@ it('keeps OTP arguments trimmed and errors visible to the auth sheet', async () 
   await expect(result.current.verifyCode(' me@example.com ', ' 123456 ')).rejects.toThrow('bad code');
   expect(mockVerify).toHaveBeenCalledWith({ email: 'me@example.com', token: '123456', type: 'email' });
 });
+
+it('returns the verified identity without becoming a second session source', async () => {
+  const { result } = renderHook(useSession, { wrapper });
+  mockVerify.mockResolvedValueOnce({ data: { user: { id: 'verified' }, session: session('verified') }, error: null });
+  expect(await result.current.verifyCode('me@example.com', '123456')).toBe('verified');
+  expect(result.current.session).toBeNull();
+  act(() => listeners[0]('SIGNED_IN', session('verified')));
+  expect(result.current.session?.user.id).toBe('verified');
+});
+
+it('does not accept a code reply without a matching usable session identity', async () => {
+  const { result } = renderHook(useSession, { wrapper });
+  mockVerify.mockResolvedValueOnce({ data: { user: { id: 'a' }, session: null }, error: null });
+  await expect(result.current.verifyCode('me@example.com', '123456')).rejects.toThrow('verification did not establish a session');
+  mockVerify.mockResolvedValueOnce({ data: { user: { id: 'a' }, session: session('b') }, error: null });
+  await expect(result.current.verifyCode('me@example.com', '123456')).rejects.toThrow('verification did not establish a session');
+});

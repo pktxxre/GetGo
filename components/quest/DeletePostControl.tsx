@@ -11,6 +11,7 @@ export function DeletePostControl({ postId, authorId }: { postId: string; author
   const { session } = useSession();
   const uid = session?.user.id;
   const [confirming, setConfirming] = useState(false);
+  const [pending, setPending] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sending = useRef(false);
@@ -18,12 +19,13 @@ export function DeletePostControl({ postId, authorId }: { postId: string; author
   const currentUid = useRef(uid);
   currentUid.current = uid;
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  useEffect(() => { setConfirming(false); setError(null); }, [postId, uid]);
+  useEffect(() => { setConfirming(false); setPending(false); setError(null); }, [postId, uid]);
   if (uid !== authorId) return null;
 
   const remove = async () => {
     if (sending.current) return;
     sending.current = true;
+    setPending(true); // An uncertain reply is not an opportunity to promise the post was kept.
     setBusy(true);
     setError(null);
     try {
@@ -52,9 +54,9 @@ export function DeletePostControl({ postId, authorId }: { postId: string; author
     <Pressable onPress={remove} disabled={busy} accessibilityRole="button" accessibilityLabel="remove post for good" style={[styles.button, busy && styles.disabled]}>
       <Text style={styles.buttonLabel}>{busy ? 'removing…' : 'remove it for good'}</Text>
     </Pressable>
-    <Pressable onPress={() => setConfirming(false)} disabled={busy} accessibilityRole="button" style={styles.linkTarget}>
+    {!pending ? <Pressable onPress={() => setConfirming(false)} disabled={busy} accessibilityRole="button" style={styles.linkTarget}>
       <Text style={styles.link}>keep it</Text>
-    </Pressable>
+    </Pressable> : null}
   </View>;
 }
 

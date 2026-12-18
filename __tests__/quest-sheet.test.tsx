@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import type { FeedItem } from '../lib/feed';
 
 // The quest sheet host (app/quest/[id].tsx) — a carousel over whatever ordering the tapped grid
@@ -8,6 +9,10 @@ const mockBack = jest.fn();
 const mockReplace = jest.fn();
 let mockCanGoBack = false;
 let mockParams: Record<string, string> = { id: 'p1' };
+let mockTopInset = 0;
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: mockTopInset, right: 0, bottom: 0, left: 0 }),
+}));
 jest.mock('expo-router', () => ({
   router: {
     back: (...a: any[]) => mockBack(...a),
@@ -50,6 +55,7 @@ const mountedPages = () =>
   screen.queryAllByText(/^PAGE /).map((n) => String(n.props.children).split(' ')[1]);
 
 beforeEach(() => {
+  mockTopInset = 0;
   mockViewerKey = 'owner-a'; mockUnmount.mockClear();
   mockBack.mockClear();
   mockReplace.mockClear();
@@ -109,6 +115,14 @@ describe('QuestSheet carousel', () => {
 });
 
 describe('QuestSheet back chip', () => {
+  it('keeps the entire back target below the status bar and preserves the zero-inset layout', () => {
+    mockTopInset = 62;
+    const view = render(<QuestSheet />);
+    const chip = () => screen.getByLabelText('go back');
+    expect(StyleSheet.flatten(chip().props.style).top - chip().props.hitSlop.top).toBeGreaterThanOrEqual(62);
+    mockTopInset = 0; view.rerender(<QuestSheet />);
+    expect(StyleSheet.flatten(chip().props.style).top).toBe(32);
+  });
   it('goes back when there is somewhere to go back to', () => {
     mockCanGoBack = true;
     render(<QuestSheet />);

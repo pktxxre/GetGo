@@ -59,13 +59,72 @@ it('a lost post response retries the same ID and frozen intent without uploading
 
 it('a lost upload acknowledgement accepts a verified existing object on retry', async () => {
   const draft = createPostDraft();
-  mockUpload.mockResolvedValueOnce({ error: new Error('network') })
-    .mockResolvedValueOnce({ error: { statusCode: '409' } });
+  mockUpload.mockResolvedValueOnce({ error: new Error('network') });
   await expect(createPost(input(), draft)).rejects.toThrow('network');
   expect(draft.locked).toBe(false);
   await createPost(input(), draft);
-  expect(mockUpload.mock.calls.map(([key]) => key)).toEqual([`u1/${draft.id}/0.jpg`, `u1/${draft.id}/0.jpg`]);
+  expect(mockUpload.mock.calls.map(([key]) => key)).toEqual([`u1/${draft.id}/0.jpg`]);
   expect(mockInfo).toHaveBeenCalledWith(`u1/${draft.id}/0.jpg`);
+  expect(mockPrepare).toHaveBeenCalledTimes(1);
+  expect(mockRpc).toHaveBeenCalledTimes(1);
+});
+
+it('resends the cached bytes to the same key only when metadata confirms it is missing', async () => {
+  const draft = createPostDraft();
+  mockUpload.mockRejectedValueOnce(new Error('offline'));
+  await expect(createPost(input(), draft)).rejects.toThrow('offline');
+  mockInfo.mockResolvedValueOnce({ data: null, error: { statusCode: '404' } });
+  await createPost(input(), draft);
+  expect(mockUpload.mock.calls.map(([key]) => key)).toEqual([`u1/${draft.id}/0.jpg`, `u1/${draft.id}/0.jpg`]);
+  expect(mockUpload.mock.calls[0][1]).toBe(mockUpload.mock.calls[1][1]);
+  expect(mockPrepare).toHaveBeenCalledTimes(1);
+  expect(mockRpc).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  { data: null, error: { statusCode: '503' } },
+  { data: { size: 999, contentType: 'image/jpeg' }, error: null },
+  { data: { size: 400, contentType: 'image/png' }, error: null },
+])('does not resend or commit when existing upload metadata is unconfirmed: %j', async (info) => {
+  const draft = createPostDraft();
+  mockUpload.mockRejectedValueOnce(new Error('offline'));
+  await expect(createPost(input(), draft)).rejects.toThrow('offline');
+  mockInfo.mockResolvedValueOnce(info);
+  await expect(createPost(input(), draft)).rejects.toBeDefined();
+  expect(mockUpload).toHaveBeenCalledTimes(1);
+  expect(mockRpc).not.toHaveBeenCalled();
+  expect(draft.locked).toBe(false);
+  await createPost(input(), draft);
+  expect(mockUpload).toHaveBeenCalledTimes(1);
+  expect(mockRpc).toHaveBeenCalledTimes(1);
+});
+
+it('cancels a metadata check before the RPC when the draft is discarded', async () => {
+  const draft = createPostDraft();
+  mockUpload.mockRejectedValueOnce(new Error('offline'));
+  await expect(createPost(input(), draft)).rejects.toThrow('offline');
+  let finish!: (value: any) => void;
+  let entered!: () => void;
+  const checking = new Promise<void>((resolve) => { entered = resolve; });
+  mockInfo.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; entered(); }));
+  const sending = createPost(input(), draft);
+  await checking;
+  const discarded = draft.discard();
+  finish({ data: { size: 400, contentType: 'image/jpeg' }, error: null });
+  await expect(sending).rejects.toThrow('discarded');
+  await discarded;
+  expect(mockUpload).toHaveBeenCalledTimes(1);
+  expect(mockRpc).not.toHaveBeenCalled();
+  expect(mockRemove).toHaveBeenCalledWith([`u1/${draft.id}/0.jpg`]);
+});
+
+it('still reconciles a duplicate if an object appears after the missing-object check', async () => {
+  const draft = createPostDraft();
+  mockUpload.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ error: { statusCode: '409' } });
+  await expect(createPost(input(), draft)).rejects.toThrow('offline');
+  mockInfo.mockResolvedValueOnce({ data: null, error: { statusCode: '404' } });
+  await createPost(input(), draft);
+  expect(mockInfo).toHaveBeenCalledTimes(2);
   expect(mockRpc).toHaveBeenCalledTimes(1);
 });
 
@@ -82,6 +141,7 @@ it('partial failure retains successful photos and retries only the missing uploa
   const many = { photos: [{ uri: 'file:///1.jpg' }, { uri: 'file:///2.jpg' }] };
   mockUpload.mockResolvedValueOnce({ error: null }).mockResolvedValueOnce({ error: new Error('offline') });
   await expect(createPost(many, draft)).rejects.toThrow('offline');
+  mockInfo.mockResolvedValueOnce({ data: null, error: { statusCode: '404' } });
   await createPost(many, draft);
   expect(mockUpload.mock.calls.map(([key]) => key)).toEqual([
     `u1/${draft.id}/0.jpg`, `u1/${draft.id}/1.jpg`, `u1/${draft.id}/1.jpg`,

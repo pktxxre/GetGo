@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, userEvent, waitFor } from '@testing-library/react-native';
 const mockRead = jest.fn();
 const mockSave = jest.fn();
 const mockRemove = jest.fn();
@@ -24,15 +24,16 @@ beforeEach(() => {
 });
 
 it('asks explicitly, cancels without changing the saved stamp, then removes and permits resave', async () => {
+  const user = userEvent.setup();
   render(<QuestPage postId="p1" />);
-  fireEvent.press(await screen.findByText('remove from saved'));
+  await user.press(await screen.findByText('remove from saved'));
   expect(screen.getByText('remove from saved?')).toBeTruthy();
   expect(mockRemove).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByText('keep it'));
+  await user.press(screen.getByText('keep it'));
   expect(screen.getByText('SAVED · 12 AUG')).toBeTruthy();
   expect(screen.getByLabelText('saved 12 AUG')).toBeTruthy();
-  fireEvent.press(screen.getByText('remove from saved'));
-  fireEvent.press(screen.getByText('remove from saved'));
+  await user.press(screen.getByText('remove from saved'));
+  await user.press(screen.getByText('remove from saved'));
   await waitFor(() => expect(screen.queryByText(/^SAVED · /)).toBeNull());
   expect(screen.getByText('quiet corner')).toBeTruthy();
   expect(mockRemove).toHaveBeenCalledWith('u1', 't1');

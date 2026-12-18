@@ -26,8 +26,9 @@ jest.mock('../hooks/useFeed', () => ({ useFeed: () => mockFeedState }));
 
 // Nearby is layered on the same screen; stub it too (its fetch + location prompt live in the
 // hook, tested via lib/feed + pgTAP). Default 'idle' = the pre-select tick.
-let mockNearbyState: { items: FeedItem[]; status: string; reload: jest.Mock };
+let mockNearbyState: { items: FeedItem[]; status: string; reload: jest.Mock; refresh?: jest.Mock };
 const nearbyReload = jest.fn();
+const nearbyRefresh = jest.fn();
 jest.mock('../hooks/useNearby', () => ({ useNearby: () => mockNearbyState }));
 
 // Loading is delay-gated in real life; make it deterministic in the test.
@@ -50,6 +51,7 @@ beforeEach(() => {
   mockNearbyState = { items: [], status: 'idle', reload: nearbyReload };
   reload.mockClear();
   nearbyReload.mockClear();
+  nearbyRefresh.mockClear();
   mockReplace.mockClear();
   mockPush.mockClear();
   mockSession = { user: { id: 'u1' } };
@@ -112,6 +114,15 @@ describe('QuestList (front door)', () => {
     expect(nearbyReload).toHaveBeenCalled();
     // still inline — the tabs (and the time feed) weren't replaced by a full-screen state
     expect(screen.getByText('what’s new')).toBeTruthy();
+  });
+
+  it('retries a Nearby transport failure at the established origin, not through GPS reload', () => {
+    mockNearbyState = { items: [], status: 'error', reload: nearbyReload, refresh: nearbyRefresh };
+    render(<QuestList />);
+    fireEvent.press(screen.getByText('nearby'));
+    fireEvent.press(screen.getByText('try again'));
+    expect(nearbyRefresh).toHaveBeenCalledTimes(1);
+    expect(nearbyReload).not.toHaveBeenCalled();
   });
 
   it('the "you" door goes to your profile when signed in', () => {

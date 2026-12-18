@@ -8,6 +8,7 @@ import { fetchMyHandle } from '../lib/profile';
 import { deleteAccount } from '../lib/account';
 import { contactSupport } from '../lib/support';
 import { BackLink } from '../components/shell/BackLink';
+import { AuthSheet } from '../components/auth/AuthSheet';
 
 /**
  * The account surface — the only place `sign out` and, more importantly, `delete account` live.
@@ -31,13 +32,19 @@ export default function SettingsScreen() {
 
   // Identity, confirmations, errors and in-flight actions belong to this account, not the
   // route. Token refresh keeps the component; switching accounts discards the old lifetime.
-  return <AccountSettings key={session.user.id} email={session.user.email ?? null} signOut={signOut} />;
+  return <AccountSettings key={session.user.id} uid={session.user.id} email={session.user.email ?? null} signOut={signOut} />;
 }
 
-function AccountSettings({ email, signOut }: { email: string | null; signOut: () => Promise<void> }) {
+function AccountSettings({ uid, email, signOut }: { uid: string; email: string | null; signOut: () => Promise<void> }) {
   const insets = useSafeAreaInsets();
 
-  const [handle, setHandle] = useState<string | null>(null);
+  // Keyed by account (see SettingsScreen), so state never crosses users. A readable NULL is
+  // unfinished onboarding; a failed read is an explicit retry, never an assumed missing handle.
+  const [profile, setProfile] = useState<{ status: 'loading' | 'ready' | 'missing' | 'error'; handle: string | null }>(
+    { status: 'loading', handle: null });
+  const [profileRevision, setProfileRevision] = useState(0);
+  const [resuming, setResuming] = useState(false);
+  const handle = profile.handle;
   const [confirming, setConfirming] = useState(false);
   const [busyAction, setBusyAction] = useState<'signOut' | 'delete' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,13 +56,14 @@ function AccountSettings({ email, signOut }: { email: string | null; signOut: ()
 
   useEffect(() => {
     let live = true;
-    fetchMyHandle()
-      .then((h) => live && setHandle(h))
-      .catch(() => {});
+    setProfile({ status: 'loading', handle: null });
+    fetchMyHandle(uid)
+      .then((h) => live && setProfile({ status: h ? 'ready' : 'missing', handle: h }))
+      .catch(() => live && setProfile({ status: 'error', handle: null }));
     return () => {
       live = false;
     };
-  }, []);
+  }, [uid, profileRevision]);
 
   const doSignOut = async () => {
     if (!alive.current || flight.current) return;
@@ -89,6 +97,13 @@ function AccountSettings({ email, signOut }: { email: string | null; signOut: ()
     }
   };
 
+  if (resuming) {
+    return <AuthSheet title="pick your handle" resumeUid={uid} onClose={() => setResuming(false)} onAuthed={() => {
+      setResuming(false);
+      setProfileRevision((revision) => revision + 1);
+    }} />;
+  }
+
   return (
     <ScrollView
       style={styles.page}
@@ -103,6 +118,19 @@ function AccountSettings({ email, signOut }: { email: string | null; signOut: ()
       <View style={styles.section}>
         <Text style={styles.sectionLabel}>SIGNED IN AS</Text>
         {handle ? <Text style={styles.identity}>@{handle}</Text> : null}
+        {profile.status === 'missing' ? <>
+          <Text style={styles.email}>no handle yet — your quests need a byline.</Text>
+          <Pressable onPress={() => { if (!busy) setResuming(true); }} disabled={busy} hitSlop={8} accessibilityRole="button">
+            <Text style={styles.action}>pick your handle</Text>
+          </Pressable>
+        </> : null}
+        {profile.status === 'error' ? <>
+          <Text style={styles.email} accessibilityRole="alert">couldn’t load your profile.</Text>
+          <Pressable onPress={() => setProfileRevision((revision) => revision + 1)} hitSlop={8}
+            accessibilityRole="button" accessibilityLabel="retry profile">
+            <Text style={styles.action}>retry profile</Text>
+          </Pressable>
+        </> : null}
         {email ? <Text style={styles.email}>{email}</Text> : null}
       </View>
 

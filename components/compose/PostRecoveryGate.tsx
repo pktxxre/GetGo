@@ -9,6 +9,8 @@ import { useDelayedLoading } from '../../hooks/useDelayedLoading';
 import { color, layout, space, type } from '../../theme/tokens';
 import { BackLink } from '../shell/BackLink';
 import { StateScreen } from '../shell/StateScreen';
+import { AuthSheet } from '../auth/AuthSheet';
+import { isHandleRequired } from '../../lib/profile';
 
 /** Check on entry after session restoration, not during a stranger's in-progress auth flow.
  * The child composer must stay mounted while OTP establishes its session/claims a handle. */
@@ -24,6 +26,10 @@ export function PostRecoveryGate({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [forgetting, setForgetting] = useState(false);
+  // create_post refuses a kept attempt from a handle-less author (034). Resume onboarding for
+  // this account, then re-check the same frozen request — once, never a sheet ↔ check loop.
+  const [resumeFor, setResumeFor] = useState<string | null>(null);
+  const afterResume = useRef(false);
   const flight = useRef(false);
   const alive = useRef(true);
   const currentUid = useRef(uid);
@@ -44,7 +50,7 @@ export function PostRecoveryGate({ children }: { children: ReactNode }) {
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [owner, revision]);
-  useEffect(() => { setForgetting(false); setError(null); }, [uid]);
+  useEffect(() => { setForgetting(false); setError(null); setResumeFor(null); }, [uid]);
 
   const checking = !!initializing || owner === undefined || (owner === uid && loading);
   const showLoading = useDelayedLoading(checking);
@@ -66,8 +72,9 @@ export function PostRecoveryGate({ children }: { children: ReactNode }) {
     try {
       const result = await recoverPost(record);
       if (alive.current && currentUid.current === record.owner) router.replace(`/quest/${result.post.id}`);
-    } catch {
-      if (alive.current && currentUid.current === record.owner) setError('couldn’t check that — your attempt is still kept. try again.');
+    } catch (e) {
+      if (alive.current && currentUid.current === record.owner && isHandleRequired(e) && !afterResume.current) setResumeFor(record.owner);
+      else if (alive.current && currentUid.current === record.owner) setError('couldn’t check that — your attempt is still kept. try again.');
     } finally {
       flight.current = false;
       if (alive.current) setBusy(false);
@@ -115,6 +122,14 @@ export function PostRecoveryGate({ children }: { children: ReactNode }) {
     </View>
   </View>;
 
+  if (record && resumeFor && resumeFor === uid && resumeFor === record.owner) {
+    return <AuthSheet title="finish your post" resumeUid={resumeFor} onClose={() => setResumeFor(null)} onAuthed={() => {
+      setResumeFor(null);
+      afterResume.current = true;
+      void checkPost();
+    }} />;
+  }
+
   return <ScrollView role="region" accessibilityLabel="kept post recovery" style={styles.container} contentContainerStyle={[styles.page, { paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.xxl }]}>
     <BackLink />
     <View style={styles.block}>
@@ -127,7 +142,7 @@ export function PostRecoveryGate({ children }: { children: ReactNode }) {
       </View>
       {pending.length > 1 ? <Text style={styles.meta}>{pending.length} KEPT ATTEMPTS · OLDEST FIRST</Text> : null}
       {error ? <Text style={styles.error} accessibilityRole="alert" accessibilityLiveRegion="polite">{error}</Text> : null}
-      <Pressable onPress={checkPost} disabled={busy} accessibilityRole="button" accessibilityLabel="check post" style={[styles.primary, busy && styles.disabled]}>
+      <Pressable onPress={() => { afterResume.current = false; void checkPost(); }} disabled={busy} accessibilityRole="button" accessibilityLabel="check post" style={[styles.primary, busy && styles.disabled]}>
         <Text style={styles.primaryLabel}>{busy ? 'checking…' : 'check post'}</Text>
       </Pressable>
       {forgetControls}

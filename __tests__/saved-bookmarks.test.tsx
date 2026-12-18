@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, screen, userEvent, waitFor } from '@testing-library/react-native';
 import type { SavedBookmark } from '../lib/bookmarks';
 const mockFetch = jest.fn(); const mockRemove = jest.fn(); const mockReplace = jest.fn(); const mockPublish = jest.fn();
 let mockOwner: string | undefined = 'owner'; let mockInitializing = false;
@@ -27,10 +27,14 @@ it('gates restoration/anonymous cold links and gives an authenticated cold link 
   fireEvent.press(screen.getByLabelText('go back')); expect(mockReplace).toHaveBeenLastCalledWith('/you');
 });
 it('shows the real saved date, explicitly confirms/cancels, and only removes an acknowledged bookmark', async () => {
+  const user = userEvent.setup();
   mockFetch.mockResolvedValue(page([a, b])); render(<SavedScreen />); await screen.findByText('quiet corner');
   expect(screen.getByText('SAVED · 10 SEPT 2025')).toBeTruthy();
-  removeA(); expect(mockRemove).not.toHaveBeenCalled(); fireEvent.press(screen.getByText('keep it'));
-  removeA(); removeA(); await waitFor(() => expect(screen.queryByText('quiet corner')).toBeNull());
+  await user.press(screen.getByLabelText('remove quiet corner from saved'));
+  expect(mockRemove).not.toHaveBeenCalled(); await user.press(screen.getByText('keep it'));
+  await user.press(screen.getByLabelText('remove quiet corner from saved'));
+  await user.press(screen.getByLabelText('remove quiet corner from saved'));
+  await waitFor(() => expect(screen.queryByText('quiet corner')).toBeNull());
   expect(screen.getByText('another quest')).toBeTruthy(); expect(mockRemove).toHaveBeenCalledWith('owner', a);
   expect(mockPublish).toHaveBeenCalledWith({ userId: 'owner', templateId: 'ta', saved: false });
 });

@@ -35,14 +35,22 @@ export class HandleTakenError extends Error {
   }
 }
 
-/** The signed-in user's current handle (NULL before a claim). */
-export async function fetchMyHandle(): Promise<string | null> {
-  const { data: userData } = await supabase.auth.getUser();
-  const uid = userData.user?.id;
-  if (!uid) return null;
+async function currentUserId(expectedUid?: string): Promise<string> {
+  const { data, error } = await supabase.auth.getUser();
+  if (error) throw error;
+  const uid = data.user?.id;
+  if (!uid) throw new Error('not signed in');
+  if (expectedUid && uid !== expectedUid) throw new Error('sign-in changed');
+  return uid;
+}
+
+/** Only a readable row with a NULL handle means onboarding. Unavailable identity/profile is an error. */
+export async function fetchMyHandle(expectedUid?: string): Promise<string | null> {
+  const uid = await currentUserId(expectedUid);
   const { data, error } = await supabase.from('users').select('handle').eq('id', uid).maybeSingle();
   if (error) throw error;
-  return data?.handle ?? null;
+  if (!data) throw new Error('profile unavailable');
+  return data.handle ?? null;
 }
 
 /**
@@ -50,11 +58,9 @@ export async function fetchMyHandle(): Promise<string | null> {
  * (someone got there first) surfaces as HandleTakenError so the UI can say "taken" specifically.
  * The write is gated to the caller's own row by users_self_write.
  */
-export async function claimHandle(raw: string): Promise<string> {
+export async function claimHandle(raw: string, expectedUid?: string): Promise<string> {
   const handle = normalizeHandle(raw);
-  const { data: userData } = await supabase.auth.getUser();
-  const uid = userData.user?.id;
-  if (!uid) throw new Error('not signed in');
+  const uid = await currentUserId(expectedUid);
 
   const { error } = await supabase.from('users').update({ handle }).eq('id', uid);
   if (error) {
@@ -62,4 +68,9 @@ export async function claimHandle(raw: string): Promise<string> {
     throw error;
   }
   return handle;
+}
+
+/** `create_post` refuses a *new* post from an author with no handle (034, SQLSTATE GG001). */
+export function isHandleRequired(error: unknown): boolean {
+  return (error as { code?: unknown } | null)?.code === 'GG001';
 }

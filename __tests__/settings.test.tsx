@@ -26,6 +26,13 @@ jest.mock('../lib/profile', () => ({ fetchMyHandle: (...args: unknown[]) => mock
 const mockDeleteAccount = jest.fn().mockResolvedValue(undefined);
 jest.mock('../lib/account', () => ({ deleteAccount: (...a: any[]) => mockDeleteAccount(...a) }));
 
+let mockResumeUid: string | undefined;
+jest.mock('../components/auth/AuthSheet', () => ({ AuthSheet: ({ onAuthed, onClose, resumeUid }: any) => {
+  const { Text, View } = require('react-native');
+  mockResumeUid = resumeUid;
+  return <View><Text>resume sheet</Text><Text onPress={onAuthed}>handle claimed</Text><Text onPress={onClose}>close sheet</Text></View>;
+} }));
+
 import SettingsScreen from '../app/settings';
 
 beforeEach(() => {
@@ -187,5 +194,58 @@ describe('SettingsScreen', () => {
     render(<SettingsScreen />);
     fireEvent.press(screen.getByText('contact us'));
     expect(mockContactSupport).toHaveBeenCalled();
+  });
+});
+
+describe('SettingsScreen — profile read states', () => {
+  it('reads the handle for exactly the session account', async () => {
+    render(<SettingsScreen />);
+    await screen.findByText('@scenic_route');
+    expect(mockFetchHandle).toHaveBeenCalledWith('u1');
+  });
+
+  it('offers to pick a handle for a readable null, resuming in place and showing it after', async () => {
+    mockFetchHandle.mockResolvedValueOnce(null).mockResolvedValue('late_bloomer');
+    render(<SettingsScreen />);
+    fireEvent.press(await screen.findByText('pick your handle'));
+    expect(screen.getByText('resume sheet')).toBeTruthy();
+    expect(mockResumeUid).toBe('u1');
+    fireEvent.press(screen.getByText('handle claimed'));
+    expect(await screen.findByText('@late_bloomer')).toBeTruthy();
+    expect(screen.queryByText('pick your handle')).toBeNull();
+  });
+
+  it('closing the resume sheet returns to settings unchanged', async () => {
+    mockFetchHandle.mockResolvedValue(null);
+    render(<SettingsScreen />);
+    fireEvent.press(await screen.findByText('pick your handle'));
+    fireEvent.press(screen.getByText('close sheet'));
+    expect(screen.getByText('pick your handle')).toBeTruthy();
+    expect(screen.getByLabelText('sign out')).toBeTruthy();
+    expect(mockFetchHandle).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed read is an explicit retry, not a missing handle', async () => {
+    mockFetchHandle.mockRejectedValueOnce(new Error('500'));
+    render(<SettingsScreen />);
+    expect(await screen.findByText('couldn’t load your profile.')).toBeTruthy();
+    expect(screen.queryByText('pick your handle')).toBeNull();
+    await act(async () => {});
+    expect(mockFetchHandle).toHaveBeenCalledTimes(1);
+    fireEvent.press(screen.getByLabelText('retry profile'));
+    expect(await screen.findByText('@scenic_route')).toBeTruthy();
+    expect(mockFetchHandle).toHaveBeenCalledTimes(2);
+  });
+
+  it('drops a pending read when the account changes', async () => {
+    let finishOld!: (h: string) => void;
+    mockFetchHandle.mockImplementationOnce(() => new Promise((r) => { finishOld = r; }));
+    const view = render(<SettingsScreen />);
+    mockSession = { user: { id: 'u2', email: 'other@example.com' } };
+    mockFetchHandle.mockResolvedValue('other_one');
+    view.rerender(<SettingsScreen />);
+    expect(await screen.findByText('@other_one')).toBeTruthy();
+    await act(async () => { finishOld('scenic_route'); });
+    expect(screen.queryByText('@scenic_route')).toBeNull();
   });
 });

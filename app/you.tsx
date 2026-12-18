@@ -46,6 +46,8 @@ import { SHELL_COPY, STATE_COPY } from '../components/shell/copy';
 const TABS = ['quests', 'saved'] as const;
 const SAVED_INDEX = TABS.indexOf('saved');
 
+type ProfileRead = { uid: string; status: 'loading' | 'ready' | 'missing' | 'error'; handle: string | null };
+
 const LOADING_ASPECTS = [0.72, 0.9, 0.8, 0.66, 0.84, 0.76];
 
 export default function YouScreen() {
@@ -93,18 +95,28 @@ export default function YouScreen() {
   }, [uid, quests.refresh, saved.refresh, scrollX]));
 
   // Title with your handle. Prefer a direct lookup (covers the empty-log case), fall back to a
-  // fetched post's author.
-  const [handle, setHandle] = useState<string | null>(null);
+  // fetched post's author. The read is keyed to its account: a restored session can belong to
+  // someone who verified a code but left before claiming a handle, so a readable NULL is a
+  // resumable onboarding state and a failed read is an explicit retry — never silently blank.
+  const [profile, setProfile] = useState<ProfileRead | null>(null);
   useEffect(() => {
     if (!uid) return;
     let live = true;
-    fetchMyHandle()
-      .then((h) => live && setHandle(h))
-      .catch(() => {});
+    setProfile({ uid, status: 'loading', handle: null });
+    fetchMyHandle(uid)
+      .then((h) => live && setProfile({ uid, status: h ? 'ready' : 'missing', handle: h }))
+      .catch(() => live && setProfile({ uid, status: 'error', handle: null }));
     return () => {
       live = false;
     };
   }, [uid, handleRevision]);
+  const ownProfile = profile?.uid === uid ? profile : null;
+  const handle = ownProfile?.handle ?? null;
+  const retryProfile = () => {
+    if (ownProfile?.status === 'error') setHandleRevision((revision) => revision + 1);
+  };
+  // Resuming onboarding is an explicit choice, scoped to the account that made it.
+  const [resumingUid, setResumingUid] = useState<string | null>(null);
 
   // Keep the pager aligned to the selected tab when the viewport width changes (rotation, iPad
   // split view). Page offsets are absolute pixels, so without this a rotation leaves the pager
@@ -178,6 +190,13 @@ export default function YouScreen() {
     }} />;
   }
 
+  if (resumingUid && resumingUid === uid) {
+    return <AuthSheet title="open your log" resumeUid={uid} onClose={() => setResumingUid(null)} onAuthed={() => {
+      setResumingUid(null);
+      setHandleRevision((revision) => revision + 1);
+    }} />;
+  }
+
   // Only the quests tab can hard-fail the whole screen; a saved failure is handled on its page.
   if (quests.status === 'error') return <StateScreen kind="failed" onPrimary={quests.reload} />;
 
@@ -199,6 +218,22 @@ export default function YouScreen() {
         </View>
 
         <Text style={styles.title}>{title ? `@${title}` : 'your quests'}</Text>
+        {!title && ownProfile?.status === 'missing' ? (
+          <View style={styles.profileNote} accessibilityLiveRegion="polite">
+            <Text style={styles.profileHint}>you haven’t picked a handle yet — your quests need a byline.</Text>
+            <Pressable onPress={() => setResumingUid(uid)} hitSlop={16} accessibilityRole="button" style={styles.retryHit}>
+              <Text style={styles.profileAction}>pick your handle</Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {!title && ownProfile?.status === 'error' ? (
+          <View style={styles.profileNote} accessibilityLiveRegion="polite">
+            <Text style={styles.profileHint} accessibilityRole="alert">couldn’t load your profile.</Text>
+            <Pressable onPress={retryProfile} hitSlop={16} accessibilityRole="button" accessibilityLabel="retry profile" style={styles.retryHit}>
+              <Text style={styles.profileAction}>retry profile</Text>
+            </Pressable>
+          </View>
+        ) : null}
       </View>
 
       <TabRail tabs={TABS} activeIndex={active} onSelect={goToPage} scrollX={scrollX} pageWidth={width} />
@@ -344,6 +379,9 @@ const styles = StyleSheet.create({
   emptyLine: { ...type.microLabel, color: color.inkMuted },
   emptyHint: { ...type.secondary, color: color.inkMuted, textAlign: 'center', maxWidth: 280 },
   retryHit: { alignSelf: 'flex-start' },
+  profileNote: { marginTop: -space.sm, marginBottom: space.lg, gap: space.xs },
+  profileHint: { ...type.secondary, color: color.inkMuted },
+  profileAction: { ...type.secondary, color: color.ink, textDecorationLine: 'underline' },
   manageTarget: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center', marginBottom: space.sm },
   manageSpace: { minHeight: 44 + space.sm },
   retry: { ...type.dataLine, color: color.ink, textDecorationLine: 'underline', marginTop: space.sm },

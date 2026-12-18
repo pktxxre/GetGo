@@ -14,6 +14,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, layout, motion, space, type } from '../../theme/tokens';
 import { useFeedList } from '../../lib/feedList';
 import { PAGER_PAGE_WEB, useWebPageSettle } from '../../lib/pager';
@@ -46,6 +47,7 @@ export default function QuestSheet() {
     oh?: string;
   }>();
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const { items: feedItems, viewerKey } = useFeedList();
 
   // The opening origin, measured by the tile at press time. Read once: these params never
@@ -241,7 +243,9 @@ export default function QuestSheet() {
   const back = (
     <Pressable
       onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-      style={styles.backChip}
+      // transparentModal covers the status bar. Keep the whole hit area below it;
+      // a center tap on the old 32pt position was intercepted by iOS's status bar.
+      style={[styles.backChip, { top: Math.max(space.xxl, insets.top + space.md) }]}
       hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
       accessibilityRole="button"
       accessibilityLabel="go back"
