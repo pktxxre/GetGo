@@ -3,6 +3,57 @@
 All notable changes to GetGo are recorded here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions are `MAJOR.MINOR.PATCH.MICRO`.
 
+## [0.6.0.0] - 2026-12-18
+
+Makes the core loop dependable. Feeds, logs, saved quests and nearby now page without losing
+your place. Posting survives lost connections, and you can remove your own posts. Saved quests and
+blocked accounts stay manageable. Sign-in recovers cleanly when your profile fails to load, and
+every new post carries a byline. The hosted backend is migrated through this release (027–034).
+
+### Added
+- **Endless browsing** — the feed, profiles, your log, saved quests and nearby load more as you
+  scroll. A retry continues where the page stopped, and returning to a screen quietly refreshes
+  everything already loaded.
+- **Remove your own post** — authors can take a quest down. Its completion number, rarity
+  and XP history stay put, so nobody else's "you're the 4th ever" moves.
+- **Manage saved quests** — a saved-quests manager lists every bookmark, including ones whose
+  original post is gone or private, so you can always remove them. Saved dates come from the
+  bookmark itself.
+- **Manage blocked accounts** — settings lists who you've blocked, with retry-safe unblocking.
+- **Kept post recovery** — if a post's outcome is uncertain (lost connection), reopening compose
+  offers to check or finish it without posting twice or choosing the photo again.
+- **Finish picking your handle later** — if you verified a code but left before choosing a name,
+  your log and settings offer **pick your handle**, and posting asks for it before uploading
+  anything. No code needed.
+- **Optional location on a post** — add, clear or skip location; denial still lets you post.
+- **Curated catalog import** — reviewable, replay-safe import of hand-picked London quests,
+  linked only to real posts.
+
+### Changed
+- **Pinterest-style layout** — masonry grid, a swipeable tab rail and a three-door floating nav
+  (`home` · `post` · `you`) on native and web.
+- **A new post needs a handle** (migration 034). The server refuses a handle-less author's new
+  post, and the app routes them to pick one and then sends the same draft.
+- **XP accrues silently.** It's still awarded and recorded, but not shown anywhere yet; a later
+  reveal will show what each person actually earned.
+
+### Fixed
+- Signing in: a code that worked is never reported as wrong when the profile fails to load, and
+  retries never replay a used code. Restoring a session and signing out are ordered and retryable.
+- Posting: photo uploads are bounded and the draft survives retries; concurrent retries of the
+  same post create exactly one post, one photo set and one XP award.
+- Reports: rapid taps send once, and a report form can't leak into another post's.
+- Privacy: cached lists and photo previews are cleared when the viewer signs out or switches
+  accounts.
+- Analytics: account deletion durably unlinks identity, and the funnel measures within the
+  right cohort.
+- Accessibility and polish: reduce-motion is respected throughout, tab state is exposed to
+  assistive tech on web, and the compose form stays clear of the iOS keyboard.
+
+### Tests
+- pgTAP 350 checks / 30 files, 536 unit tests, a 96-case local browser suite and an isolated
+  native iOS QA harness (`npm run test:ios:*`) with exact fixture cleanup.
+
 ## [0.5.0.0] - 2026-10-09
 
 Completes the core loop and ships the App Store compliance kit. You can now rate quests, see your
