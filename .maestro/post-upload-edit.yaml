@@ -1,0 +1,23 @@
+appId: host.exp.Exponent
+---
+- scrollUntilVisible:
+    element:
+      text: quest name
+    direction: UP
+    centerElement: true
+# Tap past the end of the short fixture title; append rather than depending on iOS's
+# contextual Select All menu, which is not consistently exposed by the simulator.
+- tapOn:
+    text: quest name
+    point: 95%, 50%
+- inputText: ed
+- scrollUntilVisible:
+    element:
+      text: COST
+    direction: DOWN
+    centerElement: true
+- tapOn: COST
+- assertVisible:
+    text: PRIVATE
+    selected: true
+- takeScreenshot: upload-edited-before-post

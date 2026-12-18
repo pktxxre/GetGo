@@ -55,6 +55,12 @@ These are deliberate and load-bearing — don't "simplify" them away without che
 - **Leaderboards are city-scoped** (launch: London). Two axes: Top Quests (best-rated posts)
   and Top Questers (XP ranking). **Phase 2** — they depend on median-relative reception XP,
   which needs weekly volume that doesn't exist at launch.
+- **XP accrues silently until there are enough users to show it** (owner decision,
+  2026-12-18). No XP/level UI now, but every XP path keeps writing the ledger from day one, so
+  the reveal shows what each user actually earned and puts them at the level they'd already
+  hold (levels are computed, never stored). Phase-2 reception XP must be **backfilled per past
+  week** from `ratings`/`saves` `created_at` (the ledger's `period` key makes that idempotent);
+  keep those timestamps truthful. Retracted ratings/removed saves leave no row and don't count.
 - **Anything a user is told becomes a stamped fact; anything that's a live total is
   computed.** Stamped and append-only: XP ledger rows, `posts.completion_ordinal` ("you're
   the 4th ever"), future achievement unlocks. Computed fresh and never stored: levels,
@@ -86,6 +92,61 @@ a decision recorded above:
   migration. A table without policies is a bug.
 - **Money/XP math lives in Postgres** (RPC or trigger), not the client, so it can't be
   spoofed. The client displays; the DB decides.
+- **Post retries own a draft identity.** Hold one `createPostDraft()` across retries and pass
+  it to `createPost`; never allocate an ID per tap. After any RPC is sent, keep its frozen input
+  and never delete its upload on an uncertain outcome. Photo preparation emits bounded JPEG
+  ArrayBuffers, not raw native Blobs. See `PHOTO_POSTING.md`; `npm run test:posts:db` verifies
+  real concurrent same-ID retries against this workspace's local database.
+  Before sending the RPC, persist its exact request with `keepPendingPost`; recovery must replay
+  that same ID and uploaded paths, never generate a fresh intent or re-encode a picker URI.
+  After an upload error, check the immutable key before resending: matching size/JPEG type
+  reuses it; only a confirmed missing-object 404 permits upload. Unknown metadata fails closed.
+  Forgetting a local reminder must never delete a potentially committed post's photo.
+- **Post removal is soft and author-only.** Use `delete_post` (032), not direct table writes.
+  Completion/ordinal/XP history remains. Uploaded photo links are not revoked by hiding a post;
+  the confirmation/privacy copy must not imply otherwise. See `POST_REMOVAL.md`.
+- **Report forms belong to one post/reporter.** Coalesce pending sends and keep their input
+  read-only. A duplicate cannot edit the original report; reporting is not client-side
+  moderation and must not hide posts or alter XP. See `REPORTS.md`.
+- **Saved dates come from the bookmark row.** Use `saves.created_at`, not the device clock,
+  for SaveStamp. Ignore-duplicate save retries preserve the original timestamp; confirm it
+  with a scoped read before stamping. An explicit resave after removal gets a new date.
+- **Saved pagination follows bookmarks, not posts.** Use the save's timestamp/ID cursor.
+  Visible-source inner joins precede the root limit; limit source posts per template so one
+  popular quest cannot crowd out another. Hidden sources don't delete saves. See `SAVED_QUESTS.md`.
+- **All bookmarks remain manageable without a source post.** `/saved` reads only own save
+  metadata + public template titles, never hidden post content. Removal retries target the
+  exact listed row ID; confirm current template state so an intervening resave/date survives.
+  See `SAVED_BOOKMARKS.md`.
+- **Unsave is a bookmark removal, not a post deletion.** Keep retries aimed at the same
+  account/template DELETE, never a toggle; completion/XP history stays intact. The quest's
+  `useQuestSave` coordinates stale reads, identity changes and confirmed cross-page state.
+  See `SAVED_QUESTS.md`.
+- **A verified code is not a profile read.** `AuthSheet` retries only the verified user's
+  profile after a read failure, never a consumed OTP. Only a readable null handle starts a
+  claim; missing/unavailable identity or profile is an error. A restored session with a NULL
+  handle resumes via `/you` → `AuthSheet resumeUid` (no code). A *new* post needs a handle:
+  `create_post` raises GG001 (034); compose checks first and resumes, never loops. Saves don't.
+  See `AUTH_SESSION.md`.
+- **Auth events are the provider's session source.** Restore through `INITIAL_SESSION`, not
+  a competing startup read; newer live events win over late initial snapshots. Propagate SDK
+  sign-out errors so settings can retry without claiming success. See `AUTH_SESSION.md`.
+- **Blocks remain manageable after hiding an author.** Settings' `/blocked` list is own-row
+  RLS scoped and keyset-paginated. Retry uncertain unblocks as the same keyed DELETE, never
+  reblock/toggle; a late page must not restore a confirmed removal. See `BLOCKED_ACCOUNTS.md`.
+- **Cached reads belong to a viewer.** Key RLS-backed lists/details by viewer and target,
+  not just the requested author/post. Drop rows and frozen carousel/photo previews immediately
+  on sign-out/account change; an offline refresh may retain content only for the same viewer.
+  Preserve the active AuthSheet across OTP's identity transition. See `VIEWER_ISOLATION.md`.
+- **Post continuation uses the wire tuple.** Time-feed and completed-profile pages order by
+  `created_at DESC, id DESC`; preserve timestamp microseconds and retry the same cursor.
+  Quiet refresh atomically revalidates all loaded pages. See `POST_PAGINATION.md`.
+- **Nearby continuation keeps its origin.** Use exact point/ID anchors under invoker RLS, not
+  rounded distances, offsets or a cursor-row lookup. Only explicit **update location** reanchors
+  a ready browse; page retries/focus reuse its opted-in coordinates. See `NEARBY_PAGINATION.md`.
+- **Author profiles refresh on return.** Quietly revalidate every opened page and the owned
+  block preference. Unknown/read-failed preferences are not assumed unblocked or falsely empty;
+  late reads cannot undo a mutation. See `AUTHOR_PROFILES.md`.
 - **Copy/voice:** lowercase, playful, blunt-but-kind (see mockups: "what's new",
   "could be cooler", "taking the scenic route!"). Match it in UI strings.
 
@@ -96,6 +157,20 @@ a decision recorded above:
 
 - Local Supabase + apply migrations: `supabase start` then `supabase db reset` (reset is
   destructive — it wipes local data and replays migrations from scratch).
+- **Curated content (D15):** `content/quests.json` is data, never a migration. `npm run
+  catalog:check` previews offline, `catalog:plan` emits reviewable SQL, and `catalog:import`
+  applies only to this workspace's local Supabase. Link only real public origin posts; the
+  importer never manufactures completions or overwrites user-created templates. See
+  `content/README.md`; `npm run test:catalog:db` checks local import replay and first-save races.
+- **Sign-in codes: `npm run otp -- <email>`.** The local stack sends no mail at all — every
+  email is captured by Mailpit on <http://127.0.0.1:54324> and never reaches an inbox, so "no
+  email arrived" locally is expected and the account was still created. On the hosted project
+  the free tier's default mail provider can't take the code template, so the script mints the
+  code from the Auth admin API instead. It picks its path from `EXPO_PUBLIC_SUPABASE_URL`.
+- **Shipping to TestFlight / the App Store: read `TESTFLIGHT.md`.** It holds the build profiles,
+  the pre-answered App Privacy questionnaire, the review notes, and the owner-only blockers.
+  EAS builds never see `.env` (it's gitignored and `.easignore` excludes it) — the two
+  `EXPO_PUBLIC_` values live as EAS environment variables instead.
 - Env vars the app needs (put in `.env`, never commit): `EXPO_PUBLIC_SUPABASE_URL`,
   `EXPO_PUBLIC_SUPABASE_ANON_KEY`. The `EXPO_PUBLIC_` prefix is required or Expo won't expose
   them to the client bundle.
@@ -107,7 +182,12 @@ Every RLS policy and every XP path ships with a test. Non-negotiable.
 - **Postgres — pgTAP via `supabase test db`.** This is where RLS, the XP trigger, the
   `create_post` RPC, and the level curve are tested.
 - **Client — Jest (`jest-expo`) + React Native Testing Library**, via `npm test`.
-- **E2E — Maestro.** App Store gate, not launch.
+- **Native gestures — Maestro**, via `npm run test:ios:gestures`, against an explicitly
+  selected, booted test simulator and local Supabase only. See `NATIVE_QA.md`. Simulator
+  touch events are not physical-device camera, performance or cellular-network certification.
+- **Web smoke — Playwright**, via `npm run test:e2e`, against local Supabase only. Covers the
+  real browse → OTP → save → log → upload/post loop at mobile and desktop sizes. See
+  `e2e/README.md` for prerequisites, test-owned fixture cleanup and native-QA limitations.
 
 - **RLS cannot be tested from Jest.** A Node test using the service key bypasses every
   policy and passes cheerfully while private posts are world-readable. RLS is only

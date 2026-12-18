@@ -1,0 +1,26 @@
+appId: host.exp.Exponent
+---
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible:
+    text: retry profile
+    enabled: true
+- tapOn:
+    text: retry profile
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible: pick your handle
+    timeout: 45000
+- tapOn: your handle
+- waitForAnimationToEnd:
+    timeout: 5000
+- inputText: ${HANDLE}
+- tapOn:
+    text: claim it
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: '@${HANDLE}'
+    timeout: 45000
+- assertVisible: YOUR LOG IS EMPTY
+- assertNotVisible: retry profile
+- takeScreenshot: auth-new-profile-recovered

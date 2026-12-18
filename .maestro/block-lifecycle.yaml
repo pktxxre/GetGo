@@ -1,0 +1,50 @@
+appId: host.exp.Exponent
+---
+- stopApp: host.exp.Exponent
+- openLink: ${PROJECT_URL}/--/quest/${QUEST_ID}
+- extendedWaitUntil:
+    visible: 'native quest ${TAG} 0'
+    timeout: 90000
+- scrollUntilVisible:
+    element:
+      text: "see @${AUTHOR_HANDLE}'s quests"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    text: "see @${AUTHOR_HANDLE}'s quests"
+    point: 10%, 50%
+- assertVisible: 'block @${AUTHOR_HANDLE}'
+- tapOn: 'block @${AUTHOR_HANDLE}'
+- tapOn: never mind
+- assertNotVisible: never mind
+- tapOn: 'block @${AUTHOR_HANDLE}'
+- tapOn: 'block @${AUTHOR_HANDLE}'
+- assertVisible: 'you blocked @${AUTHOR_HANDLE} — their quests are hidden from you.'
+- assertNotVisible: 'native smoke ${TAG} 0'
+- tapOn: manage blocked accounts
+- assertVisible: '@${AUTHOR_HANDLE}'
+- tapOn: 'unblock @${AUTHOR_HANDLE}'
+- tapOn: keep blocked
+- assertNotVisible: keep blocked
+- tapOn: 'unblock @${AUTHOR_HANDLE}'
+- tapOn:
+    text: 'unblock @${AUTHOR_HANDLE}'
+    retryTapIfNoChange: false
+- assertVisible: 'couldn’t confirm unblocking — try again.'
+- assertVisible: '@${AUTHOR_HANDLE}'
+- assertNotVisible: keep blocked
+- takeScreenshot: block-${CASE}-uncertain-unblock
+- tapOn:
+    text: 'unblock @${AUTHOR_HANDLE}'
+    retryTapIfNoChange: false
+- assertVisible: NO BLOCKED ACCOUNTS
+- tapOn:
+    text: go back
+    point: 10%, 50%
+- extendedWaitUntil:
+    visible: 'couldn’t check your block preference — try again.'
+    timeout: 60000
+- assertVisible: 'you blocked @${AUTHOR_HANDLE} — their quests are hidden from you.'
+- assertNotVisible: 'native smoke ${TAG} 0'
+- assertNotVisible: NO QUESTS YET
+- takeScreenshot: block-${CASE}-retained-preference

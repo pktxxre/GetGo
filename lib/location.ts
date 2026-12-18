@@ -1,4 +1,5 @@
 import * as Location from 'expo-location';
+import { Platform } from 'react-native';
 
 /**
  * Post-time location capture. A post IS a completed quest, and the fact line wants the
@@ -28,7 +29,7 @@ export function pickNeighbourhood(
 ): string | null {
   const a = addresses[0];
   if (!a) return null;
-  const candidate = a.district ?? a.subregion ?? a.city ?? a.name ?? null;
+  const candidate = [a.district, a.subregion, a.city, a.name].find((value) => value?.trim());
   const trimmed = candidate?.trim();
   if (!trimmed) return null;
   return trimmed.slice(0, 60);
@@ -43,7 +44,11 @@ export async function getCoords(): Promise<{ lat: number; lon: number } | null> 
   try {
     const perm = await Location.requestForegroundPermissionsAsync();
     if (!perm.granted) return null;
-    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    // Expo's web adapter defaults maximumAge to Infinity. An explicit "update location"
+    // must not silently return an indefinitely cached browser position. Native options stay
+    // unchanged; the adapter forwards this web-only option to navigator.geolocation.
+    const options = { accuracy: Location.Accuracy.Balanced, ...(Platform.OS === 'web' ? { maximumAge: 0 } : {}) };
+    const pos = await Location.getCurrentPositionAsync(options);
     return { lat: pos.coords.latitude, lon: pos.coords.longitude };
   } catch {
     return null;
@@ -56,22 +61,15 @@ export async function getCoords(): Promise<{ lat: number; lon: number } | null> 
  * optional, so a refusal is a quiet skip, never an error the author has to clear.
  */
 export async function captureLocation(): Promise<CapturedLocation | null> {
+  // Share the same explicit, fresh web capture as Nearby. Expo's default browser cache
+  // otherwise allows attaching an old position when the author taps ADD LOCATION.
+  const coords = await getCoords();
+  if (!coords) return null;
+  let neighbourhood: string | null = null;
   try {
-    const perm = await Location.requestForegroundPermissionsAsync();
-    if (!perm.granted) return null;
-
-    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-    const { latitude, longitude } = pos.coords;
-
-    let neighbourhood: string | null = null;
-    try {
-      neighbourhood = pickNeighbourhood(await Location.reverseGeocodeAsync({ latitude, longitude }));
-    } catch {
-      // A geocoder miss still leaves us with coordinates (they drive phase-2 nearby); the fact
-      // line just shows "—" for the name.
-    }
-    return { lat: latitude, lon: longitude, neighbourhood };
+    neighbourhood = pickNeighbourhood(await Location.reverseGeocodeAsync({ latitude: coords.lat, longitude: coords.lon }));
   } catch {
-    return null;
+    // A geocoder miss still leaves us with coordinates; never invent a neighbourhood.
   }
+  return { ...coords, neighbourhood };
 }

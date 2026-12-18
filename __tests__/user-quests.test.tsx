@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import type { FeedItem } from '../lib/feed';
 
 // The screen's wiring is under test (which surface for which state, the handle titling, and the
@@ -6,6 +6,7 @@ import type { FeedItem } from '../lib/feed';
 let mockParams: { id?: string; handle?: string };
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn() }),
+  useFocusEffect: () => {},
   useLocalSearchParams: () => mockParams,
 }));
 // Collapse the loading delay to a pass-through so the loading assertion is deterministic.
@@ -78,6 +79,33 @@ describe('UserQuests screen', () => {
 });
 
 describe('UserQuests block control', () => {
+  it('hides the previous viewer’s block preference immediately on account switch', async () => {
+    mockSession = { user: { id: 'u1' } };
+    mockFetchIsBlocked.mockResolvedValueOnce(true);
+    mockState = { items: [], status: 'ready', reload };
+    const view = render(<UserQuests />);
+    await screen.findByText(/you blocked @theo/);
+    mockSession = { user: { id: 'u2' } };
+    mockFetchIsBlocked.mockImplementationOnce(() => new Promise(() => {}));
+    view.rerender(<UserQuests />);
+    expect(screen.queryByText(/you blocked @theo/)).toBeNull();
+    expect(screen.getByText('checking block preference…')).toBeTruthy();
+  });
+
+  it('does not apply an old block failure to a different viewer', async () => {
+    let reject!: (e: Error) => void;
+    mockSession = { user: { id: 'u1' } };
+    mockState = { items: [], status: 'ready', reload };
+    mockBlockUser.mockImplementationOnce(() => new Promise((_, no) => { reject = no; }));
+    const view = render(<UserQuests />);
+    await act(async () => {});
+    fireEvent.press(screen.getByText('block @theo'));
+    fireEvent.press(screen.getByLabelText('block @theo'));
+    mockSession = { user: { id: 'u2' } }; view.rerender(<UserQuests />);
+    await act(async () => reject(new Error('old viewer request failed')));
+    expect(screen.queryByText('couldn’t block — give it another go.')).toBeNull();
+    expect(screen.getByText('block @theo')).toBeTruthy();
+  });
   it('offers no block affordance when signed out', () => {
     mockState = { items: [item('p1')], status: 'ready', reload };
     render(<UserQuests />);

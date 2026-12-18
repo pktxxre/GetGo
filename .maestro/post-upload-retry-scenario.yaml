@@ -1,0 +1,5 @@
+appId: host.exp.Exponent
+---
+# Keep the draft in one continuous test session, without a new driver between taps.
+- runFlow: post-recovery-submit.yaml
+- runFlow: post-upload-complete.yaml

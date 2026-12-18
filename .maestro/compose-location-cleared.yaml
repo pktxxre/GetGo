@@ -1,0 +1,13 @@
+appId: host.exp.Exponent
+---
+- runFlow: compose-location-form.yaml
+- tapOn: add location
+- extendedWaitUntil:
+    visible: clear location
+    timeout: 60000
+- assertNotVisible: Allow While Using App
+- tapOn: clear location
+- assertVisible: add location
+- assertNotVisible: clear location
+- takeScreenshot: location-cleared-before-posting
+- runFlow: compose-location-commit.yaml

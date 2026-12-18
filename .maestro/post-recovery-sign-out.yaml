@@ -1,0 +1,8 @@
+appId: host.exp.Exponent
+---
+- openLink: ${PROJECT_URL}/--/settings
+- assertVisible: '@${HANDLE}'
+- tapOn:
+    text: sign out
+    point: 10%, 50%
+- assertVisible: 'what’s new'

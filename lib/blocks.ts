@@ -1,5 +1,32 @@
 import { supabase } from './supabase';
 
+export type BlockedAccount = { id: string; handle: string | null };
+export type BlockedAccountsPage = { accounts: BlockedAccount[]; next: string | null };
+
+/** Own-row RLS still applies, including to the explicit owner filter. Order by the stable
+ * blocked UUID, not an offset: removing a row must not skip the next page's first account.
+ * Look ahead one row so an exactly-full final page doesn't offer a dead-end load-more. */
+export async function fetchBlockedAccounts(
+  blockerId: string,
+  { after, limit = 30 }: { after?: string; limit?: number } = {},
+): Promise<BlockedAccountsPage> {
+  const pageSize = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 30;
+  let query = supabase.from('blocks')
+    .select('blocked_id,account:users!blocks_blocked_id_fkey(handle)')
+    .eq('blocker_id', blockerId)
+    .order('blocked_id', { ascending: true })
+    .limit(pageSize + 1);
+  if (after) query = query.gt('blocked_id', after);
+  const { data, error } = await query;
+  if (error) throw error;
+  const rows = (data ?? []) as unknown as { blocked_id: string; account: { handle: string | null } | null }[];
+  const page = rows.slice(0, pageSize);
+  return {
+    accounts: page.map((row) => ({ id: row.blocked_id, handle: row.account?.handle ?? null })),
+    next: rows.length > pageSize ? page[page.length - 1].blocked_id : null,
+  };
+}
+
 /**
  * Blocking a user (App Store Guideline 1.2 — the block half; reporting is the other, lib/reports).
  * The DB (025) enforces the rules via RLS: you block as yourself, never yourself, once per pair,

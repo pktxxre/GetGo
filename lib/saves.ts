@@ -5,10 +5,8 @@ import { supabase } from './supabase';
  * the signed-in user (`saves_own_insert`), so a save needs an identity — which is exactly the
  * point the web funnel captures one.
  *
- * All current posts carry a template, so this is a direct insert. Saving a *template-less*
- * post (a first-of-its-kind) would first need the SECURITY DEFINER mint-template RPC noted in
- * 005_social.sql — not built, and not reachable from current data; the UI disables save when
- * a post has no template rather than pretend.
+ * A first-of-its-kind post mints a template via the idempotent RPC before saving. Removing
+ * a save only removes the caller's template bookmark, never the post/completion or XP.
  */
 
 /**
@@ -23,21 +21,37 @@ export async function mintTemplateFromPost(postId: string): Promise<string> {
   return data as string;
 }
 
-/** Idempotent: saving twice is a no-op (unique user_id+template_id). Returns nothing on success. */
-export async function saveQuest(userId: string, templateId: string): Promise<void> {
+/** Idempotent: saving twice preserves the existing row AND its original server date.
+ * DO NOTHING returns no row on conflict, so read back after either insert or retry. A failed
+ * confirmation remains retryable; never manufacture a date from the device clock. */
+export async function saveQuest(userId: string, templateId: string): Promise<string> {
   const { error } = await supabase
     .from('saves')
     .upsert({ user_id: userId, template_id: templateId }, { onConflict: 'user_id,template_id', ignoreDuplicates: true });
   if (error) throw error;
+  const savedAt = await getSavedAt(userId, templateId);
+  if (!savedAt) throw new Error('Could not confirm the saved quest.');
+  return savedAt;
 }
 
-/** Whether this user has already saved this template — drives the stamp being present on load. */
-export async function isSaved(userId: string, templateId: string): Promise<boolean> {
-  const { count, error } = await supabase
-    .from('saves')
-    .select('*', { count: 'exact', head: true })
-    .eq('user_id', userId)
-    .eq('template_id', templateId);
+/** Idempotent removal of only this user's bookmark. The own-row DELETE policy is in 005. */
+export async function unsaveQuest(userId: string, templateId: string): Promise<void> {
+  const { error } = await supabase.from('saves').delete().eq('user_id', userId).eq('template_id', templateId);
   if (error) throw error;
-  return (count ?? 0) > 0;
+}
+
+/** The bookmark's server timestamp, or null if absent. RLS and both filters scope the read. */
+export async function getSavedAt(userId: string, templateId: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('saves')
+    .select('created_at')
+    .eq('user_id', userId)
+    .eq('template_id', templateId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  if (typeof data.created_at !== 'string' || !Number.isFinite(Date.parse(data.created_at))) {
+    throw new Error('Invalid saved quest date.');
+  }
+  return data.created_at;
 }

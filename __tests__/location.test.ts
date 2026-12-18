@@ -18,6 +18,11 @@ describe('pickNeighbourhood', () => {
     expect(pickNeighbourhood([addr({ district: '   ' })])).toBeNull();
   });
 
+  it('falls past blank local fields to the first usable area name', () => {
+    expect(pickNeighbourhood([addr({ district: '  ', subregion: '', city: ' London ' })])).toBe('London');
+    expect(pickNeighbourhood([addr({ district: '', subregion: ' Hackney ', city: 'London' })])).toBe('Hackney');
+  });
+
   it('caps the name to a fact-line label length', () => {
     expect(pickNeighbourhood([addr({ district: 'x'.repeat(80) })])?.length).toBe(60);
   });

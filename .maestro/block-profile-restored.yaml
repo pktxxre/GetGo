@@ -1,0 +1,15 @@
+appId: host.exp.Exponent
+---
+- tapOn: retry block preference
+- assertVisible: 'block @${AUTHOR_HANDLE}'
+- assertNotVisible: 'you blocked @${AUTHOR_HANDLE} — their quests are hidden from you.'
+- scrollUntilVisible:
+    element:
+      text: 'native smoke ${TAG} 0'
+    direction: DOWN
+- tapOn: 'native smoke ${TAG} 0'
+- assertVisible: 'native quest ${TAG} 0'
+- tapOn: go back
+- assertVisible: 'block @${AUTHOR_HANDLE}'
+- assertVisible: 'native smoke ${TAG} 0'
+- takeScreenshot: block-${CASE}-profile-restored

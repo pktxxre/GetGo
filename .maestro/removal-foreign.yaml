@@ -1,0 +1,14 @@
+appId: host.exp.Exponent
+---
+- stopApp: host.exp.Exponent
+- openLink: ${PROJECT_URL}/--/quest/${SOURCE_POST}
+- extendedWaitUntil:
+    visible: 'native quest ${TAG} 0'
+    timeout: 90000
+- scrollUntilVisible:
+    element:
+      text: report this quest
+    direction: DOWN
+    centerElement: true
+- assertNotVisible: remove this post
+- takeScreenshot: removal-foreign-no-controls

@@ -1,6 +1,6 @@
 {
   "name": "getgo",
-  "version": "0.5.0.0",
+  "version": "0.6.0.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/fraunces": "^0.4.1",
@@ -10,27 +10,32 @@
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/netinfo": "12.0.1",
     "@supabase/supabase-js": "^2.112.3",
-    "expo": "~57.0.12",
-    "expo-camera": "~57.0.3",
+    "base64-arraybuffer": "^1.0.2",
+    "expo": "~57.0.32",
+    "expo-camera": "~57.0.6",
+    "expo-constants": "~57.0.23",
     "expo-font": "~57.0.2",
-    "expo-image": "~57.0.2",
-    "expo-image-manipulator": "~57.0.9",
-    "expo-image-picker": "~57.0.12",
-    "expo-location": "~57.0.9",
-    "expo-router": "~57.0.12",
-    "expo-splash-screen": "~57.0.8",
+    "expo-image": "~57.0.5",
+    "expo-image-manipulator": "~57.0.22",
+    "expo-image-picker": "~57.0.21",
+    "expo-linking": "~57.0.13",
+    "expo-location": "~57.0.23",
+    "expo-router": "~57.0.30",
+    "expo-splash-screen": "~57.0.11",
     "expo-status-bar": "~57.0.1",
     "react": "19.2.3",
     "react-dom": "19.2.3",
-    "react-native": "0.86.2",
+    "react-native": "0.86.3",
+    "react-native-safe-area-context": "~5.7.0",
     "react-native-web": "^0.21.2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@testing-library/react-native": "^13.3.3",
     "@types/jest": "^30.0.0",
     "@types/react": "~19.2.2",
-    "jest-expo": "^57.0.4",
-    "react-test-renderer": "^19.2.3",
+    "jest-expo": "~57.0.6",
+    "react-test-renderer": "19.2.3",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -39,16 +44,50 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "test": "jest",
-    "test:watch": "jest --watch"
+    "test:watch": "jest --watch",
+    "test:e2e": "playwright test",
+    "test:ios:gestures": "node scripts/test-ios-gestures.mjs",
+    "test:ios:log": "node scripts/test-ios-gestures.mjs --log-only",
+    "test:ios:recovery": "node scripts/test-ios-gestures.mjs --post-recovery",
+    "test:ios:uploads": "node scripts/test-ios-gestures.mjs --upload-recovery",
+    "test:ios:blocks": "node scripts/test-ios-gestures.mjs --blocks",
+    "test:ios:removal": "node scripts/test-ios-gestures.mjs --post-removal",
+    "test:ios:nearby": "node scripts/test-ios-gestures.mjs --nearby",
+    "test:ios:location": "node scripts/test-ios-gestures.mjs --compose-location",
+    "test:ios:reports": "node scripts/test-ios-gestures.mjs --reports",
+    "test:ios:auth": "node scripts/test-ios-gestures.mjs --auth-profile",
+    "test:ios:handle": "node scripts/test-ios-gestures.mjs --handle-resume",
+    "catalog:check": "node scripts/import-catalog.mjs --check",
+    "catalog:plan": "node scripts/import-catalog.mjs --sql",
+    "catalog:import": "node scripts/import-catalog.mjs --apply-local",
+    "test:catalog:db": "node --test scripts/test-catalog-db.mjs",
+    "test:posts:db": "node scripts/test-post-race.mjs",
+    "build:ios": "npx eas-cli@latest build --platform ios --profile production",
+    "build:ios:sim": "npx eas-cli@latest build --platform ios --profile simulator --local",
+    "submit:ios": "npx eas-cli@latest submit --platform ios --profile production --latest",
+    "testflight": "npx eas-cli@latest build --platform ios --profile production --auto-submit",
+    "doctor": "npx expo-doctor",
+    "otp": "node scripts/otp.mjs"
   },
   "jest": {
     "preset": "jest-expo",
     "setupFiles": [
       "<rootDir>/jest.setup.js"
     ],
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "/e2e/"
+    ],
     "transformIgnorePatterns": [
       "node_modules/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|native-base|react-native-svg|@supabase/.*))"
     ]
   },
-  "private": true
+  "private": true,
+  "expo": {
+    "install": {
+      "exclude": [
+        "@types/jest"
+      ]
+    }
+  }
 }

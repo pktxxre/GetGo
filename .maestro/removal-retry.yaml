@@ -1,0 +1,23 @@
+appId: host.exp.Exponent
+---
+- scrollUntilVisible:
+    element:
+      text: remove post for good
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    text: remove post for good
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: '@${HANDLE}'
+    timeout: 60000
+- assertVisible: YOUR LOG IS EMPTY
+- assertNotVisible: ${CAPTION}
+- takeScreenshot: removal-${CASE}-empty-log
+- stopApp: host.exp.Exponent
+- openLink: ${PROJECT_URL}/--/quest/${POST_ID}
+- extendedWaitUntil:
+    visible: this one isn’t in the archive
+    timeout: 90000
+- assertNotVisible: remove this post
+- assertNotVisible: ${CAPTION}

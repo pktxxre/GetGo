@@ -10,19 +10,19 @@ import { supabase } from './supabase';
  *
  * The supabase client keeps the session and injects the bearer token, so authenticated
  * PostgREST calls Just Work. The client now persists that session across restarts via an
- * AsyncStorage adapter (see lib/supabase.ts), so `getSession()` below rehydrates a prior
- * sign-in on cold start — no re-auth on every reload. `onAuthStateChange` keeps this provider
- * in sync with sign-in, token refresh and sign-out.
+ * AsyncStorage adapter (see lib/supabase.ts). `onAuthStateChange` emits INITIAL_SESSION after
+ * restoration, then sign-in, token refresh and sign-out. It is the single session source:
+ * a separate startup getSession() could finish late and overwrite a newer auth event.
  */
 
 type AuthContextValue = {
   session: Session | null;
-  /** true until the initial getSession() resolves — avoids a signed-out flash. */
+  /** true until the first authoritative auth event — avoids a signed-out flash. */
   initializing: boolean;
   /** send a login code to this email (creates the user if new). */
   sendCode: (email: string) => Promise<void>;
-  /** verify the 6-digit code; on success the session lands via onAuthStateChange. */
-  verifyCode: (email: string, token: string) => Promise<void>;
+  /** Return the verified identity for follow-up work; session state still comes from events. */
+  verifyCode: (email: string, token: string) => Promise<string>;
   signOut: () => Promise<void>;
 };
 
@@ -33,12 +33,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [initializing, setInitializing] = useState(true);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
+    let live = true;
+    let transitioned = false;
+    const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
+      // The SDK's initial snapshot is asynchronous. A live transition wins if it arrives
+      // first; an already-queued callback from an unsubscribed effect must also be inert.
+      if (!live || (event === 'INITIAL_SESSION' && transitioned)) return;
+      if (event !== 'INITIAL_SESSION') transitioned = true;
+      setSession(next);
       setInitializing(false);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
-    return () => sub.subscription.unsubscribe();
+    return () => { live = false; sub.subscription.unsubscribe(); };
   }, []);
 
   const value = useMemo<AuthContextValue>(
@@ -53,11 +58,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (error) throw error;
       },
       verifyCode: async (email, token) => {
-        const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: token.trim(), type: 'email' });
+        const { data, error } = await supabase.auth.verifyOtp({ email: email.trim(), token: token.trim(), type: 'email' });
         if (error) throw error;
+        const uid = data.session?.user.id;
+        if (!uid || data.user?.id !== uid) throw new Error('verification did not establish a session');
+        return uid;
       },
       signOut: async () => {
-        await supabase.auth.signOut();
+        const { error } = await supabase.auth.signOut();
+        if (error) throw error;
       },
     }),
     [session, initializing],

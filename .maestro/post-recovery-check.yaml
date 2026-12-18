@@ -1,0 +1,31 @@
+appId: host.exp.Exponent
+---
+# stopApp destroys the in-memory draft/picker bytes. No app data or keychain clearing.
+- stopApp: host.exp.Exponent
+- openLink: ${PROJECT_URL}/--/compose
+- extendedWaitUntil:
+    visible: pick up where you left off
+    timeout: 90000
+- assertVisible: KEPT POST · PRIVATE
+- assertVisible: ${TITLE}
+- assertVisible: ${CAPTION}
+- assertNotVisible: choose a photo
+- takeScreenshot: post-${CASE}-restored
+- tapOn: check post
+- extendedWaitUntil:
+    visible: ${TITLE}
+    timeout: 30000
+- assertNotVisible: check post
+- scrollUntilVisible:
+    element:
+      text: ${CAPTION}
+    direction: DOWN
+- assertVisible: ${CAPTION}
+- takeScreenshot: post-${CASE}-recovered
+# A second cold entry must find no remaining reminder and must not publish in the background.
+- stopApp: host.exp.Exponent
+- openLink: ${PROJECT_URL}/--/compose
+- extendedWaitUntil:
+    visible: choose a photo
+    timeout: 90000
+- assertNotVisible: pick up where you left off

@@ -1,0 +1,13 @@
+appId: host.exp.Exponent
+---
+- stopApp: host.exp.Exponent
+- openLink: ${PROJECT_URL}/--/
+- extendedWaitUntil:
+    visible: 'native smoke ${TAG} 0'
+    timeout: 90000
+- assertVisible:
+    text: 'what’s new'
+    selected: true
+- assertNotVisible: Allow While Using App
+- assertNotVisible: update nearby location
+- takeScreenshot: nearby-cold-home-stays-lazy

@@ -1,4 +1,5 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, layout, space, type } from '../theme/tokens';
 import { BackLink } from '../components/shell/BackLink';
 import { SUPPORT_EMAIL, contactSupport } from '../lib/support';
@@ -23,8 +24,15 @@ const NOT_ALLOWED = [
 ];
 
 export default function GuidelinesScreen() {
+  const insets = useSafeAreaInsets();
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.page}
+      contentContainerStyle={[
+        styles.content,
+        { paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.huge },
+      ]}
+    >
       <BackLink />
       <Text style={styles.title}>community guidelines</Text>
 
@@ -76,9 +84,7 @@ export default function GuidelinesScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   content: {
-    paddingTop: space.huge,
     paddingHorizontal: layout.pageMargin,
-    paddingBottom: space.huge,
     gap: space.xl,
     // Cap the reading measure on wide (web) viewports so body lines don't run the full width —
     // DESIGN typography wants ~45-75 chars. Left-aligned (not centered), no effect on mobile.

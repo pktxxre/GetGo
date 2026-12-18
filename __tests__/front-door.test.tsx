@@ -26,8 +26,9 @@ jest.mock('../hooks/useFeed', () => ({ useFeed: () => mockFeedState }));
 
 // Nearby is layered on the same screen; stub it too (its fetch + location prompt live in the
 // hook, tested via lib/feed + pgTAP). Default 'idle' = the pre-select tick.
-let mockNearbyState: { items: FeedItem[]; status: string; reload: jest.Mock };
+let mockNearbyState: { items: FeedItem[]; status: string; reload: jest.Mock; refresh?: jest.Mock };
 const nearbyReload = jest.fn();
+const nearbyRefresh = jest.fn();
 jest.mock('../hooks/useNearby', () => ({ useNearby: () => mockNearbyState }));
 
 // Loading is delay-gated in real life; make it deterministic in the test.
@@ -50,6 +51,7 @@ beforeEach(() => {
   mockNearbyState = { items: [], status: 'idle', reload: nearbyReload };
   reload.mockClear();
   nearbyReload.mockClear();
+  nearbyRefresh.mockClear();
   mockReplace.mockClear();
   mockPush.mockClear();
   mockSession = { user: { id: 'u1' } };
@@ -63,25 +65,29 @@ describe('QuestList (front door)', () => {
     expect(screen.getByText(/LONDON .* 1 SIDEQUESTS/)).toBeTruthy();
   });
 
+  // The tabs are a swipeable pager, so the page next to the active one is mounted too (that's
+  // what stops a swipe showing a blank page). The inert `popular` tab shows the same time feed
+  // as `what's new`, so a tile legitimately appears more than once in the tree — these assert
+  // that it rendered at all, not how many copies the pager is holding.
   it('shows a real tile: caption plus the red rarity fact line', () => {
     mockFeedState = { items: [item()], status: 'ready', reload };
     render(<QuestList />);
-    expect(screen.getByText(/every neon sign london/)).toBeTruthy();
-    expect(screen.getByText('4TH')).toBeTruthy(); // tile drops the EVER suffix (detail keeps it)
-    expect(screen.getByText('WALTHAMSTOW')).toBeTruthy();
+    expect(screen.getAllByText(/every neon sign london/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('4TH').length).toBeGreaterThan(0); // tile drops EVER (detail keeps it)
+    expect(screen.getAllByText('WALTHAMSTOW').length).toBeGreaterThan(0);
   });
 
   it('loading says developing…, never the empty copy', () => {
     mockFeedState = { items: [], status: 'loading', reload };
     render(<QuestList />);
-    expect(screen.getByText('developing…')).toBeTruthy();
+    expect(screen.getAllByText('developing…').length).toBeGreaterThan(0);
     expect(screen.queryByText(/nothing here yet/i)).toBeNull();
   });
 
   it('empty says nothing here yet, never developing…', () => {
     mockFeedState = { items: [], status: 'ready', reload };
     render(<QuestList />);
-    expect(screen.getByText(/NOTHING HERE YET/)).toBeTruthy();
+    expect(screen.getAllByText(/NOTHING HERE YET/).length).toBeGreaterThan(0);
     expect(screen.queryByText('developing…')).toBeNull();
   });
 
@@ -110,6 +116,15 @@ describe('QuestList (front door)', () => {
     expect(screen.getByText('what’s new')).toBeTruthy();
   });
 
+  it('retries a Nearby transport failure at the established origin, not through GPS reload', () => {
+    mockNearbyState = { items: [], status: 'error', reload: nearbyReload, refresh: nearbyRefresh };
+    render(<QuestList />);
+    fireEvent.press(screen.getByText('nearby'));
+    fireEvent.press(screen.getByText('try again'));
+    expect(nearbyRefresh).toHaveBeenCalledTimes(1);
+    expect(nearbyReload).not.toHaveBeenCalled();
+  });
+
   it('the "you" door goes to your profile when signed in', () => {
     render(<QuestList />);
     fireEvent.press(screen.getByLabelText('you'));
@@ -129,4 +144,41 @@ describe('QuestList (front door)', () => {
     fireEvent.press(screen.getByText('nearby'));
     expect(screen.getByText('DEPTFORD')).toBeTruthy();
   });
+});
+
+describe('QuestList floating nav', () => {
+  it('the "post" door opens compose for a stranger — compose gates at submit, not at the door', () => {
+    mockSession = null;
+    render(<QuestList />);
+    fireEvent.press(screen.getByLabelText('post'));
+    expect(mockPush).toHaveBeenCalledWith('/compose');
+  });
+
+  it('the "post" door opens compose when signed in too', () => {
+    render(<QuestList />);
+    fireEvent.press(screen.getByLabelText('post'));
+    expect(mockPush).toHaveBeenCalledWith('/compose');
+  });
+
+  it('the "home" chip selects the first tab rather than navigating', () => {
+    render(<QuestList />);
+    const selected = (name: string) =>
+      screen.getByRole('tab', { name }).props.accessibilityState?.selected;
+    fireEvent.press(screen.getByText('nearby'));
+    expect(selected('nearby')).toBe(true);
+    fireEvent.press(screen.getByLabelText('home'));
+    expect(mockPush).not.toHaveBeenCalled();
+    // Every label always renders, so asserting the text is present proves nothing: check selection.
+    expect(selected('what’s new')).toBe(true);
+    expect(selected('nearby')).toBe(false);
+  });
+});
+
+it('lets a ready nearby list explicitly update its location without changing the time feed', () => {
+  mockNearbyState = { items: [], status: 'ready', reload: nearbyReload };
+  render(<QuestList />);
+  fireEvent.press(screen.getByText('nearby'));
+  fireEvent.press(screen.getByRole('button', { name: 'update nearby location' }));
+  expect(nearbyReload).toHaveBeenCalledTimes(1);
+  expect(reload).not.toHaveBeenCalled();
 });

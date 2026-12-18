@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { clearPendingPosts } from './postRecovery';
 
 /**
  * Permanently delete the signed-in user's account (T9). The DB does the whole
@@ -10,7 +11,12 @@ import { supabase } from './supabase';
  * Deliberately caller-scoped: the RPC takes no target, it only ever tears down `auth.uid()`.
  */
 export async function deleteAccount(): Promise<void> {
+  const { data } = await supabase.auth.getSession();
   const { error } = await supabase.rpc('delete_account');
   if (error) throw error;
+  if (data.session?.user.id) {
+    // The server teardown is already final; local disk failure must not prevent sign-out.
+    try { await clearPendingPosts(data.session.user.id); } catch { /* clear app data if local storage is unavailable */ }
+  }
   await supabase.auth.signOut();
 }

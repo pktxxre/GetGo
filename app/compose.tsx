@@ -1,15 +1,18 @@
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { color, layout, space, type } from '../theme/tokens';
 import { useSession } from '../lib/auth';
 import { supabase } from '../lib/supabase';
-import { createPost, poundsToPence, type NewPostVisibility, type PhotoInput } from '../lib/posts';
+import { createPost, createPostDraft, poundsToPence, type NewPostVisibility, type PhotoInput, type PostDraft } from '../lib/posts';
 import { captureLocation, type CapturedLocation } from '../lib/location';
 import { BackLink } from '../components/shell/BackLink';
 import { GradedImage } from '../components/GradedImage';
 import { AuthSheet } from '../components/auth/AuthSheet';
+import { fetchMyHandle, isHandleRequired } from '../lib/profile';
+import { PostRecoveryGate } from '../components/compose/PostRecoveryGate';
 
 /**
  * Compose — the create side of the loop (T13-post). A signed-in user photographs a sidequest
@@ -28,7 +31,12 @@ import { AuthSheet } from '../components/auth/AuthSheet';
  * of asking, and pass the templateId so create_post stamps the next ordinal and rarity climbs.
  */
 export default function Compose() {
+  return <PostRecoveryGate><ComposeForm /></PostRecoveryGate>;
+}
+
+function ComposeForm() {
   const { session } = useSession();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ templateId?: string; questTitle?: string }>();
   const redoTemplateId = params.templateId ?? null;
   const isRedo = redoTemplateId != null;
@@ -49,8 +57,43 @@ export default function Compose() {
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showAuth, setShowAuth] = useState(false);
+  // A restored session may never have claimed a handle; a post needs a byline (034). Resume
+  // that onboarding for exactly this account, then post — no code, no new draft.
+  const [resumeUid, setResumeUid] = useState<string | null>(null);
+  const [checkingHandle, setCheckingHandle] = useState(false);
+  const checking = useRef(false);
+  const handleReady = useRef<string | null>(null);
+  // Set when a post follows a completed resume. A second refusal then is an error, not another
+  // sheet: a read that disagrees with create_post must never loop sheet → post → sheet.
+  const afterResume = useRef(false);
+  const [locked, setLocked] = useState(false);
+  const draft = useRef<PostDraft | null>(null);
+  const sending = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      const abandoned = draft.current;
+      draft.current = null;
+      void abandoned?.discard();
+    };
+  }, []);
+  useEffect(() => () => {
+    if (photo?.uri.startsWith('blob:') && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(photo.uri);
+  }, [photo?.uri]);
+
+  const edit = (change: () => void) => {
+    if (!alive.current || sending.current || draft.current?.locked) return;
+    if (draft.current?.started) {
+      void draft.current.discard();
+      draft.current = null;
+    }
+    change();
+  };
 
   const pickFrom = async (source: 'camera' | 'library') => {
+    if (locked) return;
     setError(null);
     try {
       const perm =
@@ -67,19 +110,19 @@ export default function Compose() {
           : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85, allowsEditing: true, aspect: [4, 5] });
       if (result.canceled) return;
       const asset = result.assets[0];
-      setPhoto({ uri: asset.uri, mimeType: asset.mimeType, width: asset.width, height: asset.height });
+      edit(() => setPhoto({ uri: asset.uri, mimeType: asset.mimeType, width: asset.width, height: asset.height }));
     } catch {
       setError('couldn’t open the camera roll — give it another go.');
     }
   };
 
   const addLocation = async () => {
-    if (locating) return;
+    if (locating || locked) return;
     setError(null);
     setLocating(true);
     try {
       const loc = await captureLocation();
-      if (loc) setLocation(loc);
+      if (loc) edit(() => setLocation(loc));
       else setError('location is off — turn it on in settings, or post without it.');
     } finally {
       setLocating(false);
@@ -87,9 +130,12 @@ export default function Compose() {
   };
 
   const post = async () => {
-    if (!photo) return;
+    if (!alive.current || !photo || sending.current || locating) return;
+    sending.current = true;
+    const submission = draft.current ??= createPostDraft();
     setError(null);
     setPosting(true);
+    setLocked(true);
     try {
       const result = await createPost({
         photos: [photo],
@@ -106,29 +152,77 @@ export default function Compose() {
         lon: isRedo ? null : location?.lon ?? null,
         lat: isRedo ? null : location?.lat ?? null,
         neighbourhood: isRedo ? null : location?.neighbourhood ?? null,
-      });
-      router.replace(`/quest/${result.post.id}`);
-    } catch {
-      setError('couldn’t post that — give it another go.');
-      setPosting(false);
+      }, submission);
+      if (alive.current) router.replace(`/quest/${result.post.id}`);
+    } catch (e) {
+      if (alive.current && isHandleRequired(e) && !afterResume.current) {
+        // Definitive refusal before any insert: same draft, same uploads, once a handle exists.
+        handleReady.current = null;
+        setLocked(submission.locked);
+        setPosting(false);
+        const { data } = await supabase.auth.getSession();
+        if (alive.current && data.session?.user?.id) setResumeUid(data.session.user.id);
+      } else if (alive.current && isHandleRequired(e)) {
+        handleReady.current = null;
+        setLocked(submission.locked);
+        setPosting(false);
+        setError('couldn’t post that — give it another go.');
+      } else if (alive.current) {
+        setError(submission.locked
+          ? 'your post may have gone through. try again to check — your draft is kept.'
+          : 'couldn’t post that — give it another go.');
+        setLocked(submission.locked);
+        setPosting(false);
+      }
+    } finally {
+      sending.current = false;
     }
   };
 
-  const onPostPress = () => {
-    if (session?.user?.id) post();
-    else setShowAuth(true); // a stranger commits → auth → the post completes
+  const onPostPress = async () => {
+    afterResume.current = false; // a fresh tap may route to onboarding again
+    const uid = session?.user?.id;
+    if (!uid) { setShowAuth(true); return; } // a stranger commits → auth → the post completes
+    if (handleReady.current === uid) { post(); return; }
+    // Check the byline before preparing/uploading anything. A failed read is not "no handle".
+    if (checking.current || sending.current) return;
+    checking.current = true;
+    setError(null);
+    setCheckingHandle(true);
+    try {
+      const handle = await fetchMyHandle(uid);
+      if (!alive.current) return;
+      if (handle) { handleReady.current = uid; post(); }
+      else setResumeUid(uid);
+    } catch {
+      if (alive.current) setError('couldn’t check your profile — give it another go.');
+    } finally {
+      checking.current = false;
+      if (alive.current) setCheckingHandle(false);
+    }
   };
 
   const onAuthed = async () => {
     setShowAuth(false);
+    setResumeUid(null);
     const { data } = await supabase.auth.getSession();
-    if (data.session?.user?.id) post();
+    const uid = data.session?.user?.id;
+    if (!uid) return;
+    handleReady.current = uid; // AuthSheet only completes once this account has a handle
+    afterResume.current = true;
+    post();
   };
 
   return (
-    <View style={styles.container}>
-      <ScrollView style={styles.page} contentContainerStyle={styles.scrollContent}>
-        <View style={styles.body}>
+    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView
+        style={styles.page}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+      >
+        <View style={[styles.body, { paddingTop: insets.top + space.sm }]}>
           <BackLink />
           <Text style={styles.title}>{isRedo ? 'you did this too' : 'post a sidequest'}</Text>
           {isRedo && params.questTitle ? <Text style={styles.redoName}>{params.questTitle}</Text> : null}
@@ -138,7 +232,7 @@ export default function Compose() {
           {photo ? (
             <View>
               <GradedImage source={{ uri: photo.uri }} style={styles.preview} accessibilityLabel="your photo" />
-              <Pressable onPress={() => setPhoto(null)} hitSlop={8}>
+              <Pressable onPress={() => edit(() => setPhoto(null))} disabled={locked} hitSlop={8}>
                 <Text style={styles.replace}>replace photo</Text>
               </Pressable>
             </View>
@@ -163,7 +257,8 @@ export default function Compose() {
             <TextInput
               style={styles.nameField}
               value={title}
-              onChangeText={setTitle}
+              onChangeText={(value) => edit(() => setTitle(value))}
+              editable={!locked}
               placeholder="name your quest"
               placeholderTextColor={color.inkMuted}
               maxLength={80}
@@ -174,7 +269,8 @@ export default function Compose() {
           <TextInput
             style={styles.caption}
             value={caption}
-            onChangeText={setCaption}
+            onChangeText={(value) => edit(() => setCaption(value))}
+            editable={!locked}
             placeholder="what happened?"
             placeholderTextColor={color.inkMuted}
             multiline
@@ -189,8 +285,8 @@ export default function Compose() {
               axis reads "—" rather than a guess. */}
           {isRedo ? null : (
             <View style={styles.classify}>
-              <TierRow label="effort" value={effort} onPick={setEffort} />
-              <TierRow label="nerve" value={nerve} onPick={setNerve} />
+              <TierRow label="effort" value={effort} onPick={(value) => edit(() => setEffort(value))} disabled={locked} />
+              <TierRow label="nerve" value={nerve} onPick={(value) => edit(() => setNerve(value))} disabled={locked} />
               <View style={styles.classifyRow}>
                 <Text style={styles.classifyLabel}>COST</Text>
                 <View style={styles.costField}>
@@ -198,7 +294,8 @@ export default function Compose() {
                   <TextInput
                     style={styles.costInput}
                     value={cost}
-                    onChangeText={setCost}
+                    onChangeText={(value) => edit(() => setCost(value))}
+                    editable={!locked}
                     placeholder="0"
                     placeholderTextColor={color.inkMuted}
                     keyboardType="decimal-pad"
@@ -213,13 +310,13 @@ export default function Compose() {
               <View style={styles.classifyRow}>
                 <Text style={styles.classifyLabel}>WHERE</Text>
                 {location ? (
-                  <Pressable onPress={() => setLocation(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel="clear location">
+                  <Pressable onPress={() => edit(() => setLocation(null))} disabled={locked} hitSlop={8} accessibilityRole="button" accessibilityLabel="clear location">
                     <Text style={styles.tierOptionActive}>
                       {(location.neighbourhood ?? 'located').toUpperCase()}
                     </Text>
                   </Pressable>
                 ) : (
-                  <Pressable onPress={addLocation} hitSlop={8} disabled={locating} accessibilityRole="button" accessibilityLabel="add location">
+                  <Pressable onPress={addLocation} hitSlop={8} disabled={locating || locked} accessibilityRole="button" accessibilityLabel="add location">
                     <Text style={styles.tierOption}>{locating ? 'LOCATING…' : 'ADD LOCATION'}</Text>
                   </Pressable>
                 )}
@@ -230,7 +327,15 @@ export default function Compose() {
           {/* Privacy is per-post (CLAUDE.md). A mono two-state pick, not an account setting. */}
           <View style={styles.visRow}>
             {(['public', 'private'] as const).map((v) => (
-              <Pressable key={v} onPress={() => setVisibility(v)} hitSlop={8} accessibilityRole="button">
+              <Pressable
+                key={v}
+                onPress={() => edit(() => setVisibility(v))}
+                disabled={locked}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityState={{ selected: visibility === v, disabled: locked }}
+                style={styles.visibilityTarget}
+              >
                 <Text style={[styles.visOption, visibility === v && styles.visOptionActive]}>{v.toUpperCase()}</Text>
               </Pressable>
             ))}
@@ -241,27 +346,30 @@ export default function Compose() {
               stance so it reads even without tapping through. */}
           <Text style={styles.agree}>
             by posting, you agree to the{' '}
-            <Text style={styles.agreeLink} onPress={() => router.push('/guidelines')}>community guidelines</Text>
+            <Text style={styles.agreeLink} onPress={() => { if (!locked) router.push('/guidelines'); }}>community guidelines</Text>
             {' '}— zero tolerance for objectionable content.
           </Text>
         </View>
       </ScrollView>
 
-      <View style={styles.actionBar}>
+      <View style={[styles.actionBar, { paddingBottom: insets.bottom + space.md }]}>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Pressable
-          style={[styles.postButton, (!photo || posting) && styles.postButtonDisabled]}
+          style={[styles.postButton, (!photo || posting || locating || checkingHandle) && styles.postButtonDisabled]}
           onPress={onPostPress}
-          disabled={!photo || posting}
+          disabled={!photo || posting || locating || checkingHandle}
           accessibilityRole="button"
           accessibilityLabel="post it"
         >
-          <Text style={styles.postLabel}>{posting ? 'posting…' : 'post it'}</Text>
+          <Text style={styles.postLabel}>{posting ? 'posting…' : checkingHandle ? 'checking…' : 'post it'}</Text>
         </Pressable>
       </View>
 
-      {showAuth ? <AuthSheet onClose={() => setShowAuth(false)} onAuthed={onAuthed} /> : null}
-    </View>
+      {showAuth ? <AuthSheet title="post it to your log" onClose={() => setShowAuth(false)} onAuthed={onAuthed} /> : null}
+      {!showAuth && resumeUid && resumeUid === session?.user?.id ? (
+        <AuthSheet title="post it to your log" resumeUid={resumeUid} onClose={() => setResumeUid(null)} onAuthed={onAuthed} />
+      ) : null}
+    </KeyboardAvoidingView>
   );
 }
 
@@ -271,10 +379,12 @@ function TierRow({
   label,
   value,
   onPick,
+  disabled,
 }: {
   label: string;
   value: number | null;
   onPick: (tier: number | null) => void;
+  disabled?: boolean;
 }) {
   const tiers: [string, number][] = [
     ['low', 1],
@@ -289,6 +399,7 @@ function TierRow({
           <Pressable
             key={tier}
             onPress={() => onPick(value === tier ? null : tier)}
+            disabled={disabled}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={`${label} ${word}`}
@@ -306,10 +417,9 @@ function TierRow({
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: color.ground },
   page: { flex: 1, backgroundColor: color.ground },
-  scrollContent: { paddingBottom: 120 }, // clear the sticky "post it" bar with room to spare
+  scrollContent: { paddingBottom: space.lg },
   body: {
     paddingHorizontal: layout.pageMargin,
-    paddingTop: space.huge,
     gap: space.lg,
   },
   title: { ...type.detailTitle, color: color.ink },
@@ -382,18 +492,16 @@ const styles = StyleSheet.create({
   costPrefix: { ...type.dataLine, color: color.inkMuted },
   costInput: { ...type.dataLine, color: color.ink, minWidth: 56, textAlign: 'right', padding: 0 },
   visRow: { flexDirection: 'row', gap: space.xl },
+  visibilityTarget: { minHeight: 44, justifyContent: 'center' },
   visOption: { ...type.dataLine, color: color.inkMuted },
   visOptionActive: { color: color.ink },
   agree: { ...type.secondary, color: color.inkMuted, marginTop: space.sm },
   agreeLink: { color: color.ink, textDecorationLine: 'underline' },
   actionBar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
+    // A flex sibling stays pinned below the scroll area AND follows keyboard avoidance.
+    // Absolute bottom:0 ignores the avoiding view's padding and gets covered by iOS's keyboard.
     paddingHorizontal: layout.pageMargin,
     paddingTop: space.md,
-    paddingBottom: space.xxl,
     backgroundColor: color.ground,
     borderTopWidth: 1,
     borderTopColor: color.rule,

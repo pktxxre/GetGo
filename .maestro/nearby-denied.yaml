@@ -1,0 +1,28 @@
+appId: host.exp.Exponent
+---
+- openLink: ${PROJECT_URL}/--/
+- extendedWaitUntil:
+    visible: 'native smoke ${TAG} 0'
+    timeout: 90000
+- assertNotVisible: Allow While Using App
+- tapOn: nearby
+- extendedWaitUntil:
+    visible: Allow While Using App
+    timeout: 15000
+- tapOn: Don’t Allow
+- assertVisible: NEARBY NEEDS YOUR LOCATION
+- assertVisible: try again
+- takeScreenshot: nearby-location-denied
+- tapOn: try again
+- assertVisible: NEARBY NEEDS YOUR LOCATION
+- assertNotVisible: Allow While Using App
+- tapOn: 'what’s new'
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: 'native smoke ${TAG} 0'
+- assertVisible: 'native quest ${TAG} 0'
+- tapOn: go back
+- assertVisible: 'what’s new'
+- tapOn: nearby
+- assertVisible: NEARBY NEEDS YOUR LOCATION
+- assertNotVisible: Allow While Using App

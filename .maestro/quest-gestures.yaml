@@ -1,0 +1,66 @@
+appId: host.exp.Exponent
+---
+# The local runner supplies a unique TAG and the isolated Metro URL.
+- openLink: ${PROJECT_URL}
+- extendedWaitUntil:
+    visible: "native smoke ${TAG} 0"
+    timeout: 90000
+- tapOn: rarest
+- assertVisible:
+    text: rarest
+    selected: true
+- swipe:
+    start: 15%, 40%
+    end: 85%, 40%
+    duration: 450
+- assertVisible:
+    text: popular
+    selected: true
+- tapOn: "what’s new"
+- tapOn: "native smoke ${TAG} 0"
+- assertVisible: "native quest ${TAG} 0"
+- swipe:
+    start: 85%, 35%
+    end: 15%, 35%
+    duration: 450
+- assertVisible: "native quest ${TAG} 1"
+- swipe:
+    start: 85%, 35%
+    end: 15%, 35%
+    duration: 450
+- assertVisible: "native quest ${TAG} 2"
+- swipe:
+    start: 85%, 35%
+    end: 15%, 35%
+    duration: 450
+- assertVisible: "native quest ${TAG} 3"
+- assertNotVisible: "native quest ${TAG} 0"
+- takeScreenshot: carousel-page-four
+# A downward scroll midway through the article must not dismiss the sheet.
+- swipe:
+    start: 50%, 85%
+    end: 50%, 40%
+    duration: 600
+- swipe:
+    start: 50%, 40%
+    end: 50%, 55%
+    duration: 600
+- assertVisible: "native quest ${TAG} 3"
+- takeScreenshot: article-kept-open
+- scrollUntilVisible:
+    element:
+      text: go back
+    direction: DOWN
+    centerElement: false
+# A fully visible back chip can still be a few pixels below scrollY=0. Finish that
+# small return-to-top scroll without crossing the sheet's 120pt dismissal threshold.
+- swipe:
+    start: 50%, 25%
+    end: 50%, 30%
+    duration: 600
+- swipe:
+    start: 50%, 25%
+    end: 50%, 65%
+    duration: 600
+- assertVisible: "what’s new"
+- takeScreenshot: drag-dismissed

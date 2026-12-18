@@ -1,0 +1,29 @@
+appId: host.exp.Exponent
+---
+# A previous interrupted run may have left its session. Do not clear Expo Go data.
+- stopApp: host.exp.Exponent
+- openLink: ${PROJECT_URL}/--/settings
+- extendedWaitUntil:
+    visible: "^(settings|what’s new)$"
+    timeout: 90000
+- runFlow:
+    when:
+      visible: sign out
+    commands:
+      - tapOn:
+          text: sign out
+          point: 10%, 50%
+      - assertVisible: "what’s new"
+- stopApp: host.exp.Exponent
+- openLink: ${PROJECT_URL}/--/you
+- extendedWaitUntil:
+    visible: open your log
+    timeout: 90000
+- tapOn: your email
+- waitForAnimationToEnd:
+    timeout: 5000
+- inputText: ${EMAIL}
+- assertVisible: ${EMAIL}
+- tapOn: send me a code
+- assertVisible: 6-digit code
+- takeScreenshot: cold-log-code-requested

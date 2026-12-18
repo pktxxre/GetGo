@@ -1,0 +1,39 @@
+appId: host.exp.Exponent
+---
+# Cold restore, then commit a post: the handle check must run before any upload.
+- stopApp: host.exp.Exponent
+- openLink: ${PROJECT_URL}/--/compose
+- extendedWaitUntil:
+    visible: choose a photo
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: choose a photo
+- extendedWaitUntil:
+    visible: Photos
+    timeout: 15000
+- tapOn:
+    point: 17%, 25%
+- assertVisible: Choose
+- tapOn: Choose
+- assertVisible: replace photo
+- assertVisible:
+    text: post it
+    enabled: true
+- tapOn:
+    text: post it
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: your handle
+    timeout: 45000
+- assertVisible: pick your handle
+- assertNotVisible: your email
+- assertNotVisible: 6-digit code
+- takeScreenshot: handle-resume-compose-sheet
+- tapOn: close
+- extendedWaitUntil:
+    visible: replace photo
+    timeout: 15000
+- assertVisible:
+    text: post it
+    enabled: true

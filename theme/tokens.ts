@@ -29,15 +29,37 @@ export const space = {
   huge: 64,
 } as const;
 
-// Layout
+/**
+ * Layout.
+ *
+ * ⚠️ The grid geometry here is a DELIBERATE, user-approved departure from DESIGN.md
+ * ("Grid & radius": photos 0-2px, "Nothing is a pill", gutter 11, margin 14). The owner asked
+ * for Pinterest's layout mechanics explicitly, with a screen recording as the reference. What
+ * was adopted is Pinterest's *geometry and interaction* — soft photo corners, a tight gutter
+ * that lets the photographs carry the page, pill-shaped floating controls. What was NOT adopted
+ * is its palette or type: GetGo stays bone-on-ink with Fraunces/Schibsted/Martian Mono, and the
+ * two-accent rule (green = identity, red = rarity) is untouched. See DESIGN.md → Decisions Log.
+ */
 export const layout = {
   pageMargin: 20,
-  masonryMargin: 14, // the gutter carries the rhythm in the grid
-  gutter: 11,
+  masonryMargin: 8, // was 14 — Pinterest lets the photos run closer to the edge
+  gutter: 8, // was 11
   maxContentWidth: 1180,
-  radiusPhoto: 2,
-  radiusStamp: 2,
-  radiusButton: 4,
+  radiusPhoto: 16, // was 2 — the single most recognisable Pinterest cue
+  radiusStamp: 2, // the ticket stub stays a ticket stub — hard corners, 1px rule
+  radiusButton: 4, // in-body buttons keep the printed-card feel
+  radiusPill: 999, // floating chrome only: bottom nav, save/visit, circular back
+  radiusSheet: 20, // the quest sheet's top corners when it sits over the feed
+} as const;
+
+/**
+ * Motion. DESIGN.md's budget still governs (page ≤320ms, micro ≤180ms, nothing over 400ms) —
+ * these are the named durations the Pinterest-style surfaces share so they stay in step.
+ */
+export const motion = {
+  page: 320,
+  micro: 180,
+  easing: [0.2, 0, 0, 1] as const, // DESIGN.md → Motion, list→detail curve
 } as const;
 
 /**
@@ -85,9 +107,15 @@ export const type = {
   stampValue: { fontFamily: font.displayMedium, fontSize: 22, lineHeight: 22, letterSpacing: -0.22 },
   wordmark: { fontFamily: font.display, fontSize: 22, lineHeight: 26, letterSpacing: -0.22 },
   body: { fontFamily: font.text, fontSize: 16, lineHeight: 24 },
-  tileCaption: { fontFamily: font.text, fontSize: 15, lineHeight: 20 },
   secondary: { fontFamily: font.text, fontSize: 14, lineHeight: 20, letterSpacing: 0.07 },
   buttonLabel: { fontFamily: font.textSemibold, fontSize: 15, lineHeight: 15, letterSpacing: 0.15 },
+  // The front-door tab rail. Set in the TEXT face, not mono: these labels are now large and
+  // sentence-like ("what's new"), and Martian Mono is reserved for stamped facts (CLAUDE.md).
+  // Mono at 17px would read as a headline, which is exactly the telemetry look the rule exists
+  // to prevent. The mono micro-labels on the tiles still carry the facts.
+  tabLabel: { fontFamily: font.textSemibold, fontSize: 17, lineHeight: 22, letterSpacing: -0.1 },
+  // Tile caption under a Pinterest-style photo: one or two lines, tighter than body.
+  tileTitle: { fontFamily: font.textSemibold, fontSize: 14, lineHeight: 18, letterSpacing: -0.05 },
   dataLine: { fontFamily: font.mono, fontSize: 12, lineHeight: 12, letterSpacing: 0.96 },
   microLabel: { fontFamily: font.mono, fontSize: 10, lineHeight: 12, letterSpacing: 1.2 },
 } as const;

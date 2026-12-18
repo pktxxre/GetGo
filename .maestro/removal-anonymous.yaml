@@ -1,0 +1,15 @@
+appId: host.exp.Exponent
+---
+- stopApp: host.exp.Exponent
+- openLink: ${PROJECT_URL}/--/quest/${FIRST_POST}
+- extendedWaitUntil:
+    visible: this one isn’t in the archive
+    timeout: 90000
+- assertNotVisible: remove this post
+- openLink: ${PROJECT_URL}/--/quest/${SECOND_POST}
+- assertVisible: this one isn’t in the archive
+- assertNotVisible: remove this post
+- openLink: ${PROJECT_URL}/--/quest/${SOURCE_POST}
+- assertVisible: 'native quest ${TAG} 0'
+- assertNotVisible: remove this post
+- takeScreenshot: removal-anonymous-no-controls

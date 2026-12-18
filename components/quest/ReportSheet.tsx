@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { color, layout, space, type } from '../../theme/tokens';
 import { REPORT_REASONS, reportPost, type ReportReason } from '../../lib/reports';
 
@@ -12,43 +12,62 @@ import { REPORT_REASONS, reportPost, type ReportReason } from '../../lib/reports
  * A duplicate (you already flagged this post) is surfaced kindly rather than as a raw error — the
  * DB's one-per-reporter unique key is the guard, the client just reads the code.
  */
-export function ReportSheet({
-  postId,
-  reporterId,
-  onClose,
-}: {
+type ReportProps = {
   postId: string;
   reporterId: string;
   onClose: () => void;
-}) {
+};
+
+export function ReportSheet(props: ReportProps) {
+  return <ReportForm key={JSON.stringify([props.postId, props.reporterId])} {...props} />;
+}
+
+function ReportForm({
+  postId,
+  reporterId,
+  onClose,
+}: ReportProps) {
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const sending = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
 
   const submit = async () => {
-    if (!reason) return;
+    if (!reason || sending.current || !alive.current) return;
+    sending.current = true;
     setError(null);
     setBusy(true);
     try {
       await reportPost(postId, reporterId, reason, note);
-      setDone(true);
+      if (alive.current) setDone(true);
     } catch (e) {
       const code = (e as { code?: string })?.code;
-      setError(
+      if (alive.current) setError(
         code === '23505'
           ? 'you’ve already reported this one — we’re on it.'
           : 'couldn’t send that — give it another go.',
       );
     } finally {
-      setBusy(false);
+      sending.current = false;
+      if (alive.current) setBusy(false);
     }
   };
 
   return (
-    <View style={styles.overlay}>
-      <ScrollView contentContainerStyle={styles.sheet} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.sheet}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+      >
         <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="close">
           <Text style={styles.close}>← BACK</Text>
         </Pressable>
@@ -73,9 +92,10 @@ export function ReportSheet({
                   <Pressable
                     key={r.value}
                     onPress={() => setReason(r.value)}
+                    disabled={busy}
                     style={[styles.reason, active && styles.reasonActive]}
                     accessibilityRole="radio"
-                    accessibilityState={{ selected: active }}
+                    accessibilityState={{ selected: active, disabled: busy }}
                     accessibilityLabel={r.label}
                   >
                     <Text style={[styles.reasonLabel, active && styles.reasonLabelActive]}>{r.label}</Text>
@@ -91,6 +111,7 @@ export function ReportSheet({
               placeholder="anything else? (optional)"
               placeholderTextColor={color.inkMuted}
               multiline
+              editable={!busy}
               maxLength={500}
               accessibilityLabel="anything else"
             />
@@ -102,13 +123,15 @@ export function ReportSheet({
               disabled={!reason || busy}
               onPress={submit}
               accessibilityRole="button"
+              accessibilityLabel="send report"
+              accessibilityState={{ disabled: !reason || busy, busy }}
             >
               <Text style={styles.buttonLabel}>{busy ? 'sending…' : 'send report'}</Text>
             </Pressable>
           </>
         )}
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -121,6 +144,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     backgroundColor: color.ground,
   },
+  scroll: { flex: 1 },
   sheet: {
     flexGrow: 1,
     justifyContent: 'center',

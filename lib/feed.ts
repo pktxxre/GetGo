@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { timestampCursorFilter as cursorFilter, type TimestampCursor } from './cursors';
 import { aspectRatio, photoUri } from './photos';
 
 /**
@@ -29,6 +30,40 @@ export type FeedItem = {
   handle: string | null;
   photo: FeedPhoto | null;
 };
+
+/** Keep the wire timestamp intact: Date.toISOString() would lose Postgres microseconds. */
+export type PostCursor = TimestampCursor;
+export type PostPage = { items: FeedItem[]; next: PostCursor | null };
+
+type PageOptions = { after?: PostCursor; limit?: number };
+
+/** Stable newest-first pages for discovery and completed-quest profiles. RLS filters BEFORE
+ * the lookahead/limit; cursors refer to the final displayed row, never the lookahead row. */
+async function fetchPostPage(userId: string | undefined, { after, limit = 40 }: PageOptions): Promise<PostPage> {
+  const size = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 40;
+  const filter = after ? cursorFilter(after) : null;
+  let query = supabase.from('posts').select(FEED_SELECT).is('deleted_at', null)
+    .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(size + 1);
+  if (userId !== undefined) query = query.eq('user_id', userId);
+  if (filter) query = query.or(filter);
+  const { data, error } = await query;
+  if (error) throw error;
+  const rows = (data ?? []) as unknown as FeedRow[];
+  const page = rows.slice(0, size);
+  const last = page[page.length - 1];
+  return {
+    items: page.map(toFeedItem),
+    next: rows.length > size ? { createdAt: last.created_at, id: last.id } : null,
+  };
+}
+
+export function fetchFeedPage(options: PageOptions = {}): Promise<PostPage> {
+  return fetchPostPage(undefined, options);
+}
+
+export function fetchUserPostsPage(userId: string, options: PageOptions = {}): Promise<PostPage> {
+  return fetchPostPage(userId, options);
+}
 
 /** Shape returned by the PostgREST nested select below. to-one → object, to-many → array. */
 type FeedRow = {
@@ -104,6 +139,34 @@ export async function fetchNearby(
   return (data as unknown as FeedRow[]).map(toFeedItem);
 }
 
+/** Opaque source-point anchor, bound to the exact opted-in browsing origin. Keeping the
+ * original EWKB avoids rounding distances or looking up a now-hidden/deleted anchor post. */
+export type NearbyCursor = { point: string; id: string; lon: number; lat: number };
+export type NearbyPage = { items: FeedItem[]; next: NearbyCursor | null };
+export async function fetchNearbyPage(
+  coords: { lon: number; lat: number },
+  { after, limit = 40 }: { after?: NearbyCursor; limit?: number } = {},
+): Promise<NearbyPage> {
+  if (!Number.isFinite(coords.lon) || !Number.isFinite(coords.lat)
+    || Math.abs(coords.lon) > 180 || Math.abs(coords.lat) > 90) throw new Error('Invalid nearby origin.');
+  if (after && (after.lon !== coords.lon || after.lat !== coords.lat
+    || !/^[0-9a-f]{50}$/i.test(after.point)
+    || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(after.id))) throw new Error('Invalid nearby cursor.');
+  const size = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 40;
+  const { data, error } = await supabase.rpc('feed_nearby_page', {
+    p_lon: coords.lon, p_lat: coords.lat, p_limit: size + 1,
+    p_after_point: after?.point ?? null, p_after_id: after?.id ?? null,
+  }).select(`${FEED_SELECT},geog::text`);
+  if (error) throw error;
+  const rows = (data ?? []) as unknown as (FeedRow & { geog: string })[];
+  const page = rows.slice(0, size);
+  const last = page[page.length - 1];
+  return {
+    items: page.map(toFeedItem),
+    next: rows.length > size ? { point: last.geog, id: last.id, lon: coords.lon, lat: coords.lat } : null,
+  };
+}
+
 /**
  * One user's completed quests, newest first — the same posts query, filtered to an author.
  * RLS does exactly the right thing without a special case: on your own profile you see your
@@ -127,15 +190,9 @@ export async function fetchUserPosts(
   return (data as unknown as FeedRow[]).map(toFeedItem);
 }
 
-/** A saved-collection row: the post columns above plus which template it belongs to and its title. */
-type SavedRow = FeedRow & { template_id: string; template: { title: string | null; neighbourhood: string | null } | null };
-
-const SAVED_SELECT =
-  'id,caption,completion_ordinal,created_at,neighbourhood,template_id,' +
-  'author:users(handle),' +
-  'template:quest_templates(title,neighbourhood),' +
-  'photos:post_photos(storage_path,idx,width,height)';
-
+type SavedSource = Pick<FeedRow, 'id' | 'caption' | 'neighbourhood' | 'photos'> & {
+  template: { title: string | null; neighbourhood: string | null } | null;
+};
 /**
  * Pure wire→view mapping for a saved tile. Unlike a feed tile, a saved quest is shown by its
  * QUEST NAME (the template title), not one person's caption, and it carries NO rarity ordinal:
@@ -143,7 +200,7 @@ const SAVED_SELECT =
  * dilute the rarity mark (DESIGN: red is the one fact, not decoration). The tile therefore
  * renders as title + neighbourhood only — QuestTile draws no red when `ordinal` is null.
  */
-export function toSavedItem(row: SavedRow): FeedItem {
+export function toSavedItem(row: SavedSource): FeedItem {
   const primary = [...row.photos].sort((a, b) => a.idx - b.idx)[0];
   return {
     id: row.id,
@@ -157,47 +214,50 @@ export function toSavedItem(row: SavedRow): FeedItem {
   };
 }
 
-/**
- * Your saved quest log — the quests you saved to do, newest save first. A save targets a
- * TEMPLATE, not a post (005), and detail is keyed by a post, so each saved template is shown by
- * its canonical **origin post** (the 1st-ever, `completion_ordinal = 1` — the instance whose
- * title/photo defined the quest); tapping opens that quest. `saves_own_read` RLS scopes this to
- * you, and `posts_visible` still hides anything you shouldn't see.
- *
- * Two round trips on purpose: the saved template ids (in save order) first, then their posts,
- * so the collection keeps *save* order rather than post recency. The lowest-ordinal visible post
- * per template wins (the origin), and templates whose origin isn't visible drop out quietly.
- */
+/** Same tuple shape, but this ID/timestamp belong to the SAVE, never its displayed post. */
+export type SavedCursor = PostCursor;
+type SavedPageRow = {
+  id: string; created_at: string;
+  template: { title: string; neighbourhood: string | null; posts: Omit<SavedSource, 'template'>[] };
+};
+const SAVED_PAGE_SELECT = 'id,created_at,template:quest_templates!inner(title,neighbourhood,' +
+  'posts:posts!inner(id,caption,neighbourhood,photos:post_photos(storage_path,idx,width,height)))';
+
+/** Own bookmarks, newest-save first. Both !inner joins propagate visible-source existence
+ * BEFORE root lookahead/limit. Embedded limit is per template, so a popular template cannot
+ * consume the response budget or hide another saved quest's origin. No privileged RPC. */
+export async function fetchSavedQuestsPage(
+  userId: string,
+  { after, limit = 40 }: { after?: SavedCursor; limit?: number } = {},
+): Promise<PostPage> {
+  const size = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 40;
+  const filter = after ? cursorFilter(after, 'save') : null;
+  let query = supabase.from('saves').select(SAVED_PAGE_SELECT).eq('user_id', userId)
+    .is('template.posts.deleted_at', null)
+    .order('created_at', { ascending: false }).order('id', { ascending: false })
+    .order('completion_ordinal', { ascending: true, nullsFirst: false, referencedTable: 'template.posts' })
+    .order('id', { ascending: true, referencedTable: 'template.posts' })
+    .limit(size + 1).limit(1, { referencedTable: 'template.posts' });
+  if (filter) query = query.or(filter);
+  const { data, error } = await query;
+  if (error) throw error;
+  const rows = (data ?? []) as unknown as SavedPageRow[];
+  const page = rows.slice(0, size);
+  const last = page[page.length - 1];
+  return {
+    items: page.map((row) => {
+      const source = row.template.posts[0];
+      if (!source) throw new Error('Missing saved quest source.');
+      return toSavedItem({ ...source, template: row.template });
+    }),
+    next: rows.length > size ? { createdAt: last.created_at, id: last.id } : null,
+  };
+}
+
+/** One-batch compatibility wrapper; the app uses the page API and its continuation. */
 export async function fetchSavedQuests(
   userId: string,
   { limit = 40 }: { limit?: number } = {},
 ): Promise<FeedItem[]> {
-  const { data: saveRows, error: saveErr } = await supabase
-    .from('saves')
-    .select('template_id')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false })
-    .limit(limit);
-  if (saveErr) throw saveErr;
-
-  const templateIds = (saveRows as { template_id: string }[] | null)?.map((r) => r.template_id) ?? [];
-  if (templateIds.length === 0) return [];
-
-  const { data, error } = await supabase
-    .from('posts')
-    .select(SAVED_SELECT)
-    .in('template_id', templateIds)
-    .is('deleted_at', null)
-    .order('completion_ordinal', { ascending: true, nullsFirst: false });
-  if (error) throw error;
-
-  // Lowest ordinal per template = the origin post. Then re-order to match the save order.
-  const originByTemplate = new Map<string, SavedRow>();
-  for (const row of data as unknown as SavedRow[]) {
-    if (!originByTemplate.has(row.template_id)) originByTemplate.set(row.template_id, row);
-  }
-  return templateIds
-    .map((id) => originByTemplate.get(id))
-    .filter((row): row is SavedRow => row != null)
-    .map(toSavedItem);
+  return (await fetchSavedQuestsPage(userId, { limit })).items;
 }

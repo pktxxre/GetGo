@@ -1,0 +1,26 @@
+appId: host.exp.Exponent
+---
+- tapOn: pick your handle
+- extendedWaitUntil:
+    visible: your handle
+    timeout: 45000
+- assertNotVisible: your email
+- assertNotVisible: 6-digit code
+- tapOn:
+    text: your handle
+    retryTapIfNoChange: true
+- waitForAnimationToEnd:
+    timeout: 5000
+- inputText: ${HANDLE}
+- assertVisible:
+    text: claim it
+    enabled: true
+- tapOn:
+    text: claim it
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: '@${HANDLE}'
+    timeout: 45000
+- assertNotVisible: pick your handle
+- assertVisible: YOUR LOG IS EMPTY
+- takeScreenshot: handle-resume-claimed

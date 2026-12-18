@@ -1,0 +1,87 @@
+appId: host.exp.Exponent
+---
+# A cold restart must restore the actual signed-in account, not reopen onboarding.
+- stopApp: host.exp.Exponent
+- openLink: ${PROJECT_URL}/--/you
+- extendedWaitUntil:
+    visible: "@${HANDLE}"
+    timeout: 90000
+- assertNotVisible: your email
+- swipe:
+    start: 85%, 40%
+    end: 15%, 40%
+    duration: 450
+- assertVisible:
+    text: saved
+    selected: true
+- assertVisible: "native quest ${TAG} 0"
+- tapOn: manage saved quests
+- assertVisible: "native bookmark ${TAG} 2"
+- tapOn: "remove native quest ${TAG} 0 from saved"
+- assertVisible: 'remove this bookmark\? this won’t remove any posts or completions.'
+- tapOn: keep it
+- assertNotVisible: keep it
+- tapOn: "remove native quest ${TAG} 0 from saved"
+- tapOn: "remove native quest ${TAG} 0 from saved"
+- assertNotVisible: "native quest ${TAG} 0"
+- assertVisible: "native quest ${TAG} 1"
+- takeScreenshot: native-bookmark-removed
+# The manager includes metadata-only saves that have no source to open, beyond page one.
+- scrollUntilVisible:
+    element:
+      text: load more saved bookmarks
+    direction: DOWN
+    timeout: 90000
+- tapOn: load more saved bookmarks
+- scrollUntilVisible:
+    element:
+      text: "native bookmark ${TAG} 32"
+    direction: DOWN
+    timeout: 30000
+- assertVisible: "native bookmark ${TAG} 32"
+- assertNotVisible: load more saved bookmarks
+- takeScreenshot: native-bookmark-last-page
+- scrollUntilVisible:
+    element:
+      text: go back
+    direction: UP
+    timeout: 90000
+- tapOn:
+    text: go back
+    point: 10%, 50%
+- assertVisible:
+    text: saved
+    selected: true
+- assertVisible: "native quest ${TAG} 1"
+- assertNotVisible: "native quest ${TAG} 0"
+- tapOn: "native quest ${TAG} 1"
+- assertVisible: "native quest ${TAG} 1"
+- assertVisible: remove from saved
+- tapOn: go back
+- assertVisible:
+    text: saved
+    selected: true
+- assertVisible: "native quest ${TAG} 1"
+- takeScreenshot: native-log-saved-return
+# The restored tab must still accept a genuine foreground swipe in both directions.
+- swipe:
+    start: 15%, 40%
+    end: 85%, 40%
+    duration: 450
+- assertVisible:
+    text: quests
+    selected: true
+- tapOn: saved
+- assertVisible: "native quest ${TAG} 1"
+- openLink: ${PROJECT_URL}/--/settings
+# The async handle lookup adds an identity line above sign-out. Wait for that actual
+# account to render before choosing the tap's coordinates, as a browser's stable click does.
+- assertVisible: "@${HANDLE}"
+- tapOn:
+    text: sign out
+    point: 10%, 50%
+- assertVisible: "what’s new"
+- openLink: ${PROJECT_URL}/--/you
+- assertVisible: open your log
+- assertVisible: your email
+- takeScreenshot: native-log-signed-out

@@ -1,0 +1,14 @@
+# Files EAS Build should not upload. The repo's .gitignore already excludes node_modules
+# and .env; .easignore replaces it entirely for EAS, so re-state what matters and add the
+# heavy local-only directories.
+node_modules/
+.expo/
+dist/
+.context/
+.gstack/
+supabase/
+__tests__/
+.maestro/
+e2e/
+.env
+*.log

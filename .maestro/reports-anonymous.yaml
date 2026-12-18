@@ -1,0 +1,16 @@
+appId: host.exp.Exponent
+---
+- stopApp: host.exp.Exponent
+- openLink: ${PROJECT_URL}/--/quest/${POST_ID}
+- extendedWaitUntil:
+    visible: ${TITLE}
+    timeout: 90000
+- scrollUntilVisible:
+    element:
+      text: no ratings yet.
+    direction: DOWN
+- assertNotVisible: report this quest
+- assertNotVisible: 'anything else.*'
+- assertNotVisible: send report
+- assertNotVisible: 'thanks — we’ll take a look'
+- takeScreenshot: report-anonymous-quest-still-visible

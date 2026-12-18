@@ -423,3 +423,71 @@ enabled = true
 # declarative_schema_path = "./database"
 # JSON string passed through to pg-delta SQL formatting.
 # format_options = "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":80,\"commaStyle\":\"trailing\"}"
+
+# ── Hosted project overrides ─────────────────────────────────────────────────────────────────
+# Everything above configures the LOCAL stack. `supabase config push` sends config to the hosted
+# project, and the local values are wrong for production in ways that matter — so this block
+# overrides them per-remote. It is matched by project_id, and only the keys declared here differ
+# from the block above.
+#
+# Four of these are the reason a real sign-in email is unusable on the hosted project today:
+#   · otp_length — hosted defaults to **8** digits, the app's code field expects 6.
+#   · enable_confirmations — hosted defaults to **true**, so a new email gets the "confirm your
+#     address" link flow instead of a code.
+#   · the two templates — hosted still has Supabase's defaults, which contain {{ .ConfirmationURL }}
+#     and no {{ .Token }} at all. There is literally no code in the email to type. The templates
+#     in supabase/templates/ are pushed from the block above.
+#   · site_url / additional_redirect_urls — hosted points at localhost:3000 and permits no redirects.
+#
+# `max_frequency` stays at the hosted default of 60s (local uses 1s for fast iteration): a 1s
+# resend window on a real project is an email-flooding tool.
+#
+# ⚠️ There is no email equivalent of `[auth.sms.test_otp]` — this GoTrue build exposes
+# `GOTRUE_SMS_TEST_OTP` and nothing for mail, so an `[auth.email.test_otp]` block parses, pushes
+# nothing, and silently does nothing. Verified by inspecting the auth container's env. Use
+# `npm run otp` instead; it reads the code out of the local mail catcher.
+#
+# The remaining keys (mfa, sms, pooler, storage.vector) are pinned to whatever the hosted project
+# already has, so a push changes auth and nothing else.
+[remotes.production]
+project_id = "gjrioxuvkohfptpxpmja"
+
+[remotes.production.auth]
+site_url = "getgo://"
+additional_redirect_urls = ["getgo://", "getgo://auth"]
+
+[remotes.production.auth.email]
+enable_confirmations = false
+otp_length = 6
+max_frequency = "60s"
+
+[remotes.production.auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[remotes.production.auth.sms]
+enable_confirmations = true
+
+[remotes.production.db.pooler]
+default_pool_size = 15
+max_client_conn = 200
+
+[remotes.production.storage.vector]
+enabled = false
+
+# ⚠️ The custom code templates CANNOT be pushed to the hosted project yet. Supabase answers
+# `400: Email template modification is not available for free tier projects using the default
+# email provider`. So these two pin the hosted subjects to Supabase's own defaults, which keeps
+# `config push` from attempting the template write and failing the whole push atomically.
+#
+# This is the real reason hosted sign-in can't work yet, and it is bigger than the rate limit:
+# the default provider's emails contain {{ .ConfirmationURL }} and **no token at all**, so there
+# is no 6-digit code in them for the app's code field to accept. Configure custom SMTP, delete
+# these two blocks, and `supabase config push` will install the real templates.
+[remotes.production.auth.email.template.magic_link]
+subject = "Your sign-in link"
+content_path = ""
+
+[remotes.production.auth.email.template.confirmation]
+subject = "Confirm your email address"
+content_path = ""

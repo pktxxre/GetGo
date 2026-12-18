@@ -1,0 +1,62 @@
+appId: host.exp.Exponent
+---
+- stopApp: host.exp.Exponent
+- openLink: ${PROJECT_URL}/--/compose
+- extendedWaitUntil:
+    visible: choose a photo
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    text: choose a photo
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible: Photos
+    timeout: 15000
+# The runner imports its synthetic image immediately before this flow. Use the newest tile.
+- tapOn:
+    point: 17%, 25%
+- assertVisible: Choose
+- tapOn: Choose
+- assertVisible: replace photo
+- scrollUntilVisible:
+    element:
+      text: quest name
+    direction: DOWN
+    centerElement: true
+- tapOn: quest name
+- inputText: ${TITLE}
+- scrollUntilVisible:
+    element:
+      text: 'caption.*'
+    direction: DOWN
+    centerElement: true
+- tapOn: 'caption.*'
+- inputText: ${CAPTION}
+# Tap a non-action label to dismiss the keyboard. Maestro's iOS hideKeyboard fallback
+# can land on the pinned Post action; do not use it on this screen.
+- scrollUntilVisible:
+    element:
+      text: COST
+    direction: DOWN
+    centerElement: true
+- tapOn: COST
+- scrollUntilVisible:
+    element:
+      text: PRIVATE
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    text: PRIVATE
+    enabled: true
+    retryTapIfNoChange: false
+- assertVisible:
+    text: PRIVATE
+    selected: true
+- tapOn:
+    text: post it
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: ${ERROR_COPY}
+    timeout: 60000
+- takeScreenshot: post-${CASE}-kept

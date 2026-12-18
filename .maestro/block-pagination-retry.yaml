@@ -1,0 +1,20 @@
+appId: host.exp.Exponent
+---
+- tapOn: load more blocked accounts
+- scrollUntilVisible:
+    element:
+      text: '@${LAST_HANDLE}'
+    direction: DOWN
+- assertVisible: '@${LAST_HANDLE}'
+- assertNotVisible: load more blocked accounts
+- takeScreenshot: block-last-page
+- scrollUntilVisible:
+    element:
+      text: go back
+    direction: UP
+    timeout: 90000
+- tapOn:
+    text: go back
+    point: 10%, 50%
+- assertVisible: '@${HANDLE}'
+- assertVisible: sign out

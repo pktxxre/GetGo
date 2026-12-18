@@ -1,0 +1,21 @@
+appId: host.exp.Exponent
+---
+- tapOn:
+    text: sign out
+    point: 10%, 50%
+- assertVisible: 'what’s new'
+- stopApp: host.exp.Exponent
+- openLink: ${PROJECT_URL}/--/blocked
+- extendedWaitUntil:
+    visible: 'what’s new'
+    timeout: 90000
+- assertNotVisible: blocked accounts
+- assertNotVisible: load more blocked accounts
+- assertNotVisible: keep blocked
+- openLink: ${PROJECT_URL}/--/settings
+- assertVisible: 'what’s new'
+- assertNotVisible: sign out
+- openLink: ${PROJECT_URL}/--/you
+- assertVisible: open your log
+- assertVisible: your email
+- takeScreenshot: block-manager-signed-out

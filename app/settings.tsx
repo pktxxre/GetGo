@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, layout, space, type } from '../theme/tokens';
 import { useSession } from '../lib/auth';
 import { fetchMyHandle } from '../lib/profile';
 import { deleteAccount } from '../lib/account';
 import { contactSupport } from '../lib/support';
 import { BackLink } from '../components/shell/BackLink';
+import { AuthSheet } from '../components/auth/AuthSheet';
 
 /**
  * The account surface — the only place `sign out` and, more importantly, `delete account` live.
@@ -21,71 +23,146 @@ import { BackLink } from '../components/shell/BackLink';
  * destructive action is ink; the warning leans on brick `error`, never pure red.
  */
 export default function SettingsScreen() {
-  const { session, signOut } = useSession();
-  const email = session?.user?.email ?? null;
+  const { session, initializing, signOut } = useSession();
+  // Reached from /you, but cold links must wait for auth restoration before redirecting.
+  useEffect(() => {
+    if (!initializing && !session) router.replace('/');
+  }, [session, initializing]);
+  if (initializing || !session) return null;
 
-  const [handle, setHandle] = useState<string | null>(null);
+  // Identity, confirmations, errors and in-flight actions belong to this account, not the
+  // route. Token refresh keeps the component; switching accounts discards the old lifetime.
+  return <AccountSettings key={session.user.id} uid={session.user.id} email={session.user.email ?? null} signOut={signOut} />;
+}
+
+function AccountSettings({ uid, email, signOut }: { uid: string; email: string | null; signOut: () => Promise<void> }) {
+  const insets = useSafeAreaInsets();
+
+  // Keyed by account (see SettingsScreen), so state never crosses users. A readable NULL is
+  // unfinished onboarding; a failed read is an explicit retry, never an assumed missing handle.
+  const [profile, setProfile] = useState<{ status: 'loading' | 'ready' | 'missing' | 'error'; handle: string | null }>(
+    { status: 'loading', handle: null });
+  const [profileRevision, setProfileRevision] = useState(0);
+  const [resuming, setResuming] = useState(false);
+  const handle = profile.handle;
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<'signOut' | 'delete' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [signOutError, setSignOutError] = useState(false);
+  const alive = useRef(true);
+  const flight = useRef(false);
+  const busy = busyAction !== null;
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   useEffect(() => {
-    if (!session) return;
     let live = true;
-    fetchMyHandle()
-      .then((h) => live && setHandle(h))
-      .catch(() => {});
+    setProfile({ status: 'loading', handle: null });
+    fetchMyHandle(uid)
+      .then((h) => live && setProfile({ status: h ? 'ready' : 'missing', handle: h }))
+      .catch(() => live && setProfile({ status: 'error', handle: null }));
     return () => {
       live = false;
     };
-  }, [session]);
-
-  // Reached only from /you (which is signed-in), but a cold deep link could land here signed-out.
-  // Send them home rather than show an account page with no account.
-  useEffect(() => {
-    if (!session) router.replace('/');
-  }, [session]);
-  if (!session) return null;
+  }, [uid, profileRevision]);
 
   const doSignOut = async () => {
-    await signOut();
-    router.replace('/');
-  };
-
-  const doDelete = async () => {
-    setError(null);
-    setBusy(true);
+    if (!alive.current || flight.current) return;
+    flight.current = true;
+    setSignOutError(false);
+    setBusyAction('signOut');
     try {
-      await deleteAccount();
-      router.replace('/'); // signed out server-side + locally; the feed reads as anon again
+      await signOut();
+      if (alive.current) router.replace('/');
     } catch {
-      setError('couldn’t delete your account — give it another go.');
-      setBusy(false);
+      if (alive.current) setSignOutError(true);
+    } finally {
+      flight.current = false;
+      if (alive.current) setBusyAction(null);
     }
   };
 
+  const doDelete = async () => {
+    if (!alive.current || flight.current) return;
+    flight.current = true;
+    setError(null);
+    setBusyAction('delete');
+    try {
+      await deleteAccount();
+      if (alive.current) router.replace('/');
+    } catch {
+      if (alive.current) setError('couldn’t delete your account — give it another go.');
+    } finally {
+      flight.current = false;
+      if (alive.current) setBusyAction(null);
+    }
+  };
+
+  if (resuming) {
+    return <AuthSheet title="pick your handle" resumeUid={uid} onClose={() => setResuming(false)} onAuthed={() => {
+      setResuming(false);
+      setProfileRevision((revision) => revision + 1);
+    }} />;
+  }
+
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.page}
+      contentContainerStyle={[
+        styles.content,
+        { paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.huge },
+      ]}
+    >
       <BackLink />
       <Text style={styles.title}>settings</Text>
 
       <View style={styles.section}>
         <Text style={styles.sectionLabel}>SIGNED IN AS</Text>
         {handle ? <Text style={styles.identity}>@{handle}</Text> : null}
+        {profile.status === 'missing' ? <>
+          <Text style={styles.email}>no handle yet — your quests need a byline.</Text>
+          <Pressable onPress={() => { if (!busy) setResuming(true); }} disabled={busy} hitSlop={8} accessibilityRole="button">
+            <Text style={styles.action}>pick your handle</Text>
+          </Pressable>
+        </> : null}
+        {profile.status === 'error' ? <>
+          <Text style={styles.email} accessibilityRole="alert">couldn’t load your profile.</Text>
+          <Pressable onPress={() => setProfileRevision((revision) => revision + 1)} hitSlop={8}
+            accessibilityRole="button" accessibilityLabel="retry profile">
+            <Text style={styles.action}>retry profile</Text>
+          </Pressable>
+        </> : null}
         {email ? <Text style={styles.email}>{email}</Text> : null}
       </View>
 
       <View style={styles.rule} />
 
-      <Pressable onPress={doSignOut} hitSlop={8} accessibilityRole="button">
-        <Text style={styles.action}>sign out</Text>
-      </Pressable>
+      <View style={styles.section}>
+        <Pressable
+          onPress={doSignOut}
+          hitSlop={8}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel="sign out"
+          style={busy && styles.deleteButtonDisabled}
+        >
+          <Text style={styles.action}>{busyAction === 'signOut' ? 'signing out…' : 'sign out'}</Text>
+        </Pressable>
+        {signOutError ? <Text style={styles.error} accessibilityRole="alert">couldn’t sign out — give it another go.</Text> : null}
+      </View>
 
       <View style={styles.rule} />
 
       {/* App Store Guideline 1.2: the content policy and a published contact must be reachable. */}
+      <Pressable onPress={() => router.push('/blocked')} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }}>
+        <Text style={styles.action}>blocked accounts</Text>
+      </Pressable>
       <Pressable onPress={() => router.push('/guidelines')} hitSlop={8} accessibilityRole="button">
         <Text style={styles.action}>community guidelines</Text>
+      </Pressable>
+      {/* The privacy policy is also the URL App Store Connect requires (see TESTFLIGHT.md) —
+          it ships as a route so the web export publishes it at /privacy. */}
+      <Pressable onPress={() => router.push('/privacy')} hitSlop={8} accessibilityRole="button">
+        <Text style={styles.action}>privacy</Text>
       </Pressable>
       <Pressable onPress={() => contactSupport()} hitSlop={8} accessibilityRole="button">
         <Text style={styles.action}>contact us</Text>
@@ -110,14 +187,14 @@ export default function SettingsScreen() {
             accessibilityRole="button"
             accessibilityLabel="delete my account for good"
           >
-            <Text style={styles.deleteLabel}>{busy ? 'deleting…' : 'delete it for good'}</Text>
+            <Text style={styles.deleteLabel}>{busyAction === 'delete' ? 'deleting…' : 'delete it for good'}</Text>
           </Pressable>
           <Pressable onPress={() => setConfirming(false)} hitSlop={8} disabled={busy} accessibilityRole="button">
             <Text style={styles.keep}>keep it</Text>
           </Pressable>
         </View>
       ) : (
-        <Pressable onPress={() => setConfirming(true)} hitSlop={8} accessibilityRole="button">
+        <Pressable onPress={() => setConfirming(true)} hitSlop={8} disabled={busy} accessibilityRole="button">
           <Text style={styles.danger}>delete account</Text>
         </Pressable>
       )}
@@ -128,9 +205,7 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   content: {
-    paddingTop: space.huge,
     paddingHorizontal: layout.pageMargin,
-    paddingBottom: space.huge,
     gap: space.xl,
   },
   title: { ...type.detailTitle, color: color.ink, marginTop: space.md },

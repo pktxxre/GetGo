@@ -1,0 +1,21 @@
+appId: host.exp.Exponent
+---
+- tapOn:
+    text: post it
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    notVisible: post it
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      text: ${TITLE}
+    direction: DOWN
+- assertVisible: ${TITLE}
+- assertVisible: ${CAPTION}
+- takeScreenshot: upload-${CASE}-posted
+- stopApp: host.exp.Exponent
+- openLink: ${PROJECT_URL}/--/compose
+- extendedWaitUntil:
+    visible: choose a photo
+    timeout: 90000
+- assertNotVisible: pick up where you left off

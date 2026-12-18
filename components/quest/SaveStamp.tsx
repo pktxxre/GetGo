@@ -13,7 +13,7 @@ import { useReducedMotion } from '../../hooks/useReducedMotion';
  * Red here is sanctioned: DESIGN's two-accent rule names the `saved` stamp (with the rarity
  * ordinal) as the mark's only homes.
  */
-export function SaveStamp({ questId, date = new Date() }: { questId: string; date?: Date }) {
+export function SaveStamp({ questId, date }: { questId: string; date: Date }) {
   const reduced = useReducedMotion();
   const angle = seededAngle(questId);
   const progress = useRef(new Animated.Value(reduced ? 1 : 0)).current;
