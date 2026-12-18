@@ -4,6 +4,52 @@ The shortest honest path from this repo to a build on a tester's phone, then to 
 Written to be executed top to bottom. `CLAUDE.md` is the *why* of the product; this file is
 the *how* of shipping it.
 
+**2026-12-18 auth/profile QA update:** successful-code/profile-read failures now offer profile-
+only retry, not a bad-code message or replay of a consumed code. **514 unit tests / 68 suites**,
+clean TypeScript, **12 production-export browser checks** and complete first-time/returning
+native recovery passed. Same native actor used two real codes, one verification each, one
+initial handle claim and no returning claim; all three attempts' fixtures audited absent.
+This fixes recovery/classification, not the unestablished cause of prior intermittent 401s.
+Cold unfinished-profile resume remains separate. No EAS binary, upload, hosted write or device
+certification. See `AUTH_SESSION.md` and `NATIVE_QA.md`.
+
+**2026-12-18 report QA update:** report forms now coalesce pending sends, isolate post/reporter
+state and keep native note/send reachable with the keyboard. **501 unit tests / 67 suites**,
+clean TypeScript, **4 fresh-export browser checks** and the complete native before/after-commit
+report matrix passed. Retries/duplicates preserve original reports and source history; all five
+native attempts' fixtures audited absent. A separate intermittent post-OTP/profile-read error
+remains recorded in `HANDOFF_NEXT.md`; report changes do not claim to fix it. No EAS binary,
+TestFlight upload, hosted write or physical-device certification. See `REPORTS.md`/`NATIVE_QA.md`.
+
+**2026-12-18 QA update:** optional compose location now requests a fresh browser fix and
+skips blank area labels when falling back. **498 unit tests / 67 suites**, clean TypeScript,
+**4 production-export browser location checks** and native denied/granted/cleared private posts
+passed. Native stored real simulated coordinates/Southwark on grant and null location after
+denial/clear; one post/photo/50 XP per case. Fixture cleanup independently audited. This is
+local code/QA, not an EAS binary, TestFlight upload, hosted write or physical-device certification.
+See `NATIVE_QA.md`.
+
+**2026-12-17 QA update:** Nearby's network-error retry now retains the chosen location;
+only explicit location update reanchors it. Real native denial/opt-in, moved-device retry,
+quest return, update and cold signed-out home passed. Fresh checks: **488 unit tests / 66
+suites**, clean TypeScript, **4 production-export Nearby browser checks**. Both native attempts'
+exact fixture cleanup audited clean. No EAS binary, TestFlight upload, hosted write or deployment;
+physical-device/Android/performance checks remain separate. See `NATIVE_QA.md`.
+
+**2026-12-16 QA update:** native author post removal now passes public/after-commit and
+private/before-commit HTTP-fault scenarios, including cancel, exact retry, retained history/
+media and owner/anonymous cold links. Fixed misleading cancellation after an uncertain reply.
+Fresh checks: **486 unit tests / 66 suites**, clean TypeScript and **4 production-export browser
+removal checks**. All six native attempts' fixtures audited clean. This remains local code/QA,
+not an EAS binary, TestFlight upload, hosted migration or deployment. See `NATIVE_QA.md`.
+
+**2026-12-15 QA update:** the native profile/settings/blocked-manager lifecycle now passes,
+including before/after unblock HTTP faults, preference retry, pagination and signed-out cold
+links. Fresh checks: 47 focused unit tests and clean TypeScript. The previous upload-recovery
+slice also finished (2026-12-14: 485 full-suite unit tests, 16 browser checks, complete native
+matrix). See `NATIVE_QA.md` for exact scope and artifacts. These are local code/QA results:
+no EAS binary, TestFlight upload, hosted migration or deployment was created by these passes.
+
 **2026-12-06 QA update:** native iOS Simulator gestures, email-code/handle onboarding and real
 HEIC/PNG library uploads have now been exercised. Two found bugs (cold `/you` dropping the
 handle step, compose's keyboard covering the action) are fixed. Current checks: 289 Jest tests,
@@ -24,7 +70,7 @@ code.**
   `submit` profile. `appVersionSource: remote` with `autoIncrement` on `production`, so the
   build number is EAS's problem and "this build number has already been used" can't happen.
 - `app.json`
-  - `ios.bundleIdentifier` = `com.getgo.app`, `version` = `1.0.0`.
+  - `ios.bundleIdentifier` = `com.getgosidequesting.app`, `version` = `1.0.0`. **`com.getgo.app` was unavailable** — another developer holds it — so the App ID registered on 2026-12-16 is `com.getgosidequesting.app`. Android `package` matches it.
   - `ITSAppUsesNonExemptEncryption: false` — **this is the export-compliance question**, now
     answered in the binary. Without it App Store Connect asks it on every single upload and
     the build sits in "Missing Compliance" until someone clicks through.
@@ -97,11 +143,15 @@ Verified after all of the above: `tsc` clean · Jest **175** passing · web expo
    creates the account if it doesn't exist and sends no email, so you can sign in on hosted
    today. It is a dev tool, not a tester-facing one — it needs the CLI's service key.
 5. **App name availability.** "GetGo" must be free on App Store Connect; it's a common word
-   and may well be taken. Have a second name ready. The bundle id `com.getgo.app` must also be
-   unused globally — if it's taken, change `ios.bundleIdentifier` **before** the first build
-   (changing it afterwards means a new app record).
+   and may well be taken. Have a second name ready — but note the name and the bundle ID are
+   independent, so a taken name costs nothing but a rename.
 
----
+   **The App ID is registered** (2026-12-16): `com.getgosidequesting.app`, no capabilities
+   checked. GetGo needs none — camera, photo library and location are Info.plist usage strings,
+   not entitlements. Push Notifications, Sign in with Apple and Associated Domains are all
+   deliberately off: the first needs `expo-notifications` which isn't installed, the second is
+   only compulsory when you offer *other* social logins, and the third is for `https://` universal
+   links while the app uses the `getgo://` scheme.
 
 ## 2. The hosted backend, and sign-in on hosted
 
@@ -157,7 +207,7 @@ npm run build:ios                   # ~15–25 min in the queue; prompts for App
                                     # creates the bundle id, distribution cert and profile for you
 ```
 
-Create the app record in App Store Connect (My Apps → +, bundle id `com.getgo.app`), then:
+Create the app record in App Store Connect (My Apps → +, bundle id `com.getgosidequesting.app`), then:
 
 ```bash
 # fill ascAppId + appleTeamId into eas.json → submit.production.ios first

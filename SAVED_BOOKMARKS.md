@@ -93,7 +93,11 @@ swipe still changes tabs. No gesture thresholds, springs, photos or rarity styli
 
 Only synthetic test-owned rows/uploads are cleaned, including dependent cleanup on interruption.
 No database reset, new dependency, schema/grant change, privileged RPC, hosted write or deployment.
-Native interaction/large-list performance QA remains separate.
+Native interaction now has the repeatable `npm run test:ios:log` harness: real OTP/cold session,
+33 bookmarks across the page boundary, cancel/removal, manager and quest return, selected-tab
+swipes and sign-out. This exposed and fixed the quest back chip's status-bar overlap. See
+`NATIVE_QA.md` for the 2026-12-13 native pass and database invariants. Hardware and large-list
+memory/performance QA remain separate.
 
 Verified 2026-12-13: **477 unit tests / 66 suites**, **340 pgTAP checks / 29 files**, clean
 TypeScript, **70 full-suite production-export browser checks**. After final reserved-link

@@ -36,7 +36,8 @@ replacement. Posts, saves, completion ordinals and XP are never modified by unbl
 
 This is not cross-device realtime synchronization or an offline mutation queue. New blocks
 created elsewhere during pagination may need a fresh visit to appear. Existing profile block
-controls and feed focus-refresh behavior are unchanged. Native interaction QA is separate.
+controls and feed focus-refresh behavior are unchanged. Native simulator coverage is recorded
+below; physical-device, Android and performance checks remain separate.
 
 ## Verification
 
@@ -64,3 +65,17 @@ mounted profile, which refreshes its posts and owned block preference. If that p
 fails, its last confirmed block remains visible with an inline retry, rather than silently
 assuming unblocked or showing a false empty author. See `AUTHOR_PROFILES.md` for the ordering,
 focus and retry contract. Block/unblock writes and this manager's own pagination are unchanged.
+
+## Native lifecycle verified — 2026-12-15
+
+`npm run test:ios:blocks` passed on the dedicated iOS 26.3 simulator with actual OTP, quest
+byline/profile navigation, block/unblock cancellation, lost DELETE acknowledgements before and
+after real commit, exact-filter retries, and retained known-block state during a failed profile
+preference lookup. Settings' 31-account list retained all other IDs/dates after removing an
+earlier row and retrying an unavailable continuation. Sign-out/cold links showed no old manager.
+
+Source posts/photos/ordinals/saves/XP were unchanged; all 33 exact fixture identities and their
+related rows/objects were independently confirmed absent after cleanup. **47 focused unit tests**
+and TypeScript also passed; no new policy, schema, product fix or fresh pgTAP run. See
+`NATIVE_QA.md` for the HTTP-only fault boundary, command, trace and screenshot paths. Large-list
+memory/scroll performance and hardware/Android behavior are not established by this pass.

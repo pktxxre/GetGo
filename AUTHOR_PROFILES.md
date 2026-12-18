@@ -77,7 +77,8 @@ replies after author change/unmount. Existing pagination/privacy tests cover the
 
 Both cases run at mobile and desktop sizes. Extra fixture cleanup runs before shared account
 teardown, including on timeout. No fabricated launch content, hosted writes or database reset.
-Native interaction/scroll-position/performance QA remains separate.
+The focused native lifecycle below covers ordinary return navigation; deep-archive scroll
+position and physical-device/performance QA remain separate.
 
 Verified 2026-12-12: **459 unit tests / 64 suites**, clean TypeScript, **64 full-suite browser
 checks** against a fresh production export. All 18 focused author/block/privacy browser checks
@@ -86,3 +87,16 @@ the full export includes both. Logs: `.context/author-refresh-jest-final.log`,
 `.context/author-refresh-tsc-final.log`, `.context/author-refresh-e2e-{focused,final}.log`.
 Inspected `.context/author-profile-preference-retry.png`. No SQL changed, so pgTAP was not
 rerun (latest remains 329/329). Local changes only; no push or deployment.
+
+## Native profile return verified — 2026-12-15
+
+`npm run test:ios:blocks` passed the real quest-byline → author → blocked manager → Back flow
+on iOS 26.3. After unblocking in the manager, an unavailable preference GET retained the known
+block and hid the grid even though all six public fixture post IDs actually returned afterward.
+Explicit retry restored the posts; opening a quest and returning preserved a working profile.
+Both lost-unblock outcomes, settings pagination and signed-out cold links passed as well.
+
+No product changes were needed. **47 focused unit tests**, clean TypeScript and exact source
+history/fixture-cleanup checks passed. This is a six-post native interaction check, not a native
+retest of the 80-row archive above or a performance result. See `NATIVE_QA.md` for reproducible
+commands and `.context/native-blocks-*` evidence; browser and pgTAP totals above are historical.

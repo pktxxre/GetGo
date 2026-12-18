@@ -55,6 +55,12 @@ These are deliberate and load-bearing — don't "simplify" them away without che
 - **Leaderboards are city-scoped** (launch: London). Two axes: Top Quests (best-rated posts)
   and Top Questers (XP ranking). **Phase 2** — they depend on median-relative reception XP,
   which needs weekly volume that doesn't exist at launch.
+- **XP accrues silently until there are enough users to show it** (owner decision,
+  2026-12-18). No XP/level UI now, but every XP path keeps writing the ledger from day one, so
+  the reveal shows what each user actually earned and puts them at the level they'd already
+  hold (levels are computed, never stored). Phase-2 reception XP must be **backfilled per past
+  week** from `ratings`/`saves` `created_at` (the ledger's `period` key makes that idempotent);
+  keep those timestamps truthful. Retracted ratings/removed saves leave no row and don't count.
 - **Anything a user is told becomes a stamped fact; anything that's a live total is
   computed.** Stamped and append-only: XP ledger rows, `posts.completion_ordinal` ("you're
   the 4th ever"), future achievement unlocks. Computed fresh and never stored: levels,
@@ -93,10 +99,15 @@ a decision recorded above:
   real concurrent same-ID retries against this workspace's local database.
   Before sending the RPC, persist its exact request with `keepPendingPost`; recovery must replay
   that same ID and uploaded paths, never generate a fresh intent or re-encode a picker URI.
+  After an upload error, check the immutable key before resending: matching size/JPEG type
+  reuses it; only a confirmed missing-object 404 permits upload. Unknown metadata fails closed.
   Forgetting a local reminder must never delete a potentially committed post's photo.
 - **Post removal is soft and author-only.** Use `delete_post` (032), not direct table writes.
   Completion/ordinal/XP history remains. Uploaded photo links are not revoked by hiding a post;
   the confirmation/privacy copy must not imply otherwise. See `POST_REMOVAL.md`.
+- **Report forms belong to one post/reporter.** Coalesce pending sends and keep their input
+  read-only. A duplicate cannot edit the original report; reporting is not client-side
+  moderation and must not hide posts or alter XP. See `REPORTS.md`.
 - **Saved dates come from the bookmark row.** Use `saves.created_at`, not the device clock,
   for SaveStamp. Ignore-duplicate save retries preserve the original timestamp; confirm it
   with a scoped read before stamping. An explicit resave after removal gets a new date.
@@ -111,6 +122,12 @@ a decision recorded above:
   account/template DELETE, never a toggle; completion/XP history stays intact. The quest's
   `useQuestSave` coordinates stale reads, identity changes and confirmed cross-page state.
   See `SAVED_QUESTS.md`.
+- **A verified code is not a profile read.** `AuthSheet` retries only the verified user's
+  profile after a read failure, never a consumed OTP. Only a readable null handle starts a
+  claim; missing/unavailable identity or profile is an error. A restored session with a NULL
+  handle resumes via `/you` → `AuthSheet resumeUid` (no code). A *new* post needs a handle:
+  `create_post` raises GG001 (034); compose checks first and resumes, never loops. Saves don't.
+  See `AUTH_SESSION.md`.
 - **Auth events are the provider's session source.** Restore through `INITIAL_SESSION`, not
   a competing startup read; newer live events win over late initial snapshots. Propagate SDK
   sign-out errors so settings can retry without claiming success. See `AUTH_SESSION.md`.

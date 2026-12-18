@@ -3,6 +3,9 @@
 An author can open their quest and choose **remove this post**, then **remove it for good**.
 The inline confirmation can be cancelled with **keep it**. No controls appear for other
 authors or signed-out visitors; the database, not the visibility of the button, enforces this.
+Cancellation is available only before a removal request is sent. After an uncertain reply,
+**keep it** is hidden: the server may already have removed the post, so that action cannot
+promise to keep it. Retry checks the same post ID; ordinary navigation can still leave.
 
 ## Server contract
 
@@ -21,6 +24,8 @@ Removal is **soft deletion**, as specified by 003 and the history invariants in 
 - Post rows/completion counts remain; later completions receive the next ordinal.
 - Stamped ordinals, templates, saves, ratings and the append-only XP ledger are not rewritten.
 - An old `create_post` retry returns the existing deleted row; it cannot resurrect the post.
+- Another completion of the same template cannot farm another post award after removal:
+  the existing ledger key remains author + template, not the new post ID.
 - Uploaded bytes are **not** deleted. The photos bucket is public (011); already-shared
   photo URLs may continue working. The confirmation and privacy page say this explicitly,
   with a reachable support link for photo removal. This is not authenticated media delivery,
@@ -53,5 +58,40 @@ prevent a slow earlier query from bringing back a removed tile or leaking old pr
 - Inspected mobile screenshot: `.context/post-removal-confirm.png`.
 
 Only the existing local Supabase stack was migrated, without a data reset. No hosted writes,
-dependencies, version bump, deployment or native release build. Native interaction QA for
-this new control remains outstanding; earlier native QA predates it.
+dependencies, version bump, deployment or native release build. This historical pass predates
+the separate native mode described below.
+
+## Repeatable native removal
+
+`npm run test:ios:removal` reuses the dedicated simulator, local-only backend guards, owned
+proxy and real cold OTP/handle flow in `NATIVE_QA.md`. It creates two actual photo completions
+of one fixture template through the native picker/editor and redo form: **public + reply lost
+after removal commit**, then **private + request withheld before commit**. These two paired
+scenarios are not a full four-way visibility/fault matrix or real socket/airplane-mode coverage.
+
+Each case visits the real log, opens its completion, cancels once without sending an RPC,
+checks the public-photo-link disclosure, then sends and explicitly retries the same removal
+ID. Only `deleted_at` may change. An after-commit retry must retain its first timestamp.
+Exact history snapshots include the source completion, both owned completions, an owned
+bookmark/date and a legitimate public-post rating. Source ordinal 1 and later ordinals 2/3,
+all three completions, templates, photos, ratings, saves and XP must survive soft deletion.
+The two same-template completions must share the original single **50-XP** post award; the
+second completion after removal earns no additional award.
+
+The app must issue no Storage DELETE. Actual unauthenticated photo downloads after removal
+must still match the original upload SHA-256 and JPEG metadata. The refreshed log must be
+empty, and cold owner/anonymous links must be not found. Other-author and signed-out screens
+must expose no removal controls. Test-owned media is deliberately removed via the real owned
+Storage API only during harness teardown, before exact fixture-account cleanup; that is not
+product photo erasure. No app/library reset or hosted write.
+
+Verified **2026-12-16** on the dedicated iOS 26.3 simulator: both paired native cases passed,
+including cancel/retry, stable timestamps, empty-log return, owner/anonymous cold links,
+retained actual JPEG bytes and unchanged history. The two ordinals 2/3 survived with just the
+single original 50-XP award. A misleading post-request **keep it** action was removed, backed
+by an initially failing unit regression and actual browser/native lost-commit checks.
+
+**486 unit tests / 66 suites**, clean TypeScript and **4 fresh-export browser cases** passed.
+All six native run fixtures were independently audited empty after exact owned-media/account
+cleanup. No schema, dependency, XP-policy or hosted change; pgTAP was not rerun. See
+`NATIVE_QA.md` and `.context/native-removal-*` for reproducible commands and evidence.

@@ -3,6 +3,622 @@
 For the *why* behind decisions, read `CLAUDE.md`, `DESIGN.md`, `SHELL_SPEC.md`, and the
 original `HANDOFF.md`. This file is the running "what do I do next" log — newest update first.
 
+## Update — 2026-12-18: post-OTP REST 401 narrowed (no product change)
+
+- Traced the single natural 401 (run `…36c4f228ee`). It wasn't RLS (anon can read `users`) and
+  wasn't the gateway (local Kong lets keyless requests through), so PostgREST rejected the bearer
+  JWT itself (PGRST301/303). The preceding run had signed out cleanly. A temporary browser probe
+  ran 20 real sign-ins with **zero** 401s and was deleted. `scripts/native-handle-resume.mjs` now
+  records PostgREST code / user-bearer / apikey presence like the other proxies. Details:
+  `AUTH_SESSION.md` → "The intermittent post-OTP REST 401".
+- **Hosted is behind:** `.env`'s note says hosted had "all 26 migrations applied 2026-11-08".
+  Local now has **027–034**, including 032 `delete_post`, 033 nearby pages and 034 handle guard,
+  which the current client calls. A TestFlight build against hosted needs these first. Owner
+  decision; nothing was pushed.
+
+**Scope / next:** product work in the backlog is done; the remaining items need the owner:
+(1) push migrations 027–034 to hosted, then a hosted smoke; (2) whether a signed-in XP/level
+surface should exist at all (DESIGN.md currently forbids XP chrome); (3) launch content and
+hosted SMTP; (4) physical-device/Android QA. No commit, push or hosted access this session.
+
+## Update — 2026-12-18: settings handle states + native cold-resume pass
+
+Closed two leftovers from the previous entry. Prior dirty work preserved; branch unchanged.
+
+- **Settings** no longer swallows its handle read. It reads for the account's UID and shows
+  **no handle yet — your quests need a byline.** + **pick your handle** (resume sheet in place),
+  or **couldn’t load your profile.** + **retry profile**. 4/5 new regressions failed against the
+  committed screen (`.context/settings-profile-red.log`). Unit: **536/536 / 68 suites**, clean tsc.
+- **Native:** new `npm run test:ios:handle` (`--handle-resume`, `scripts/native-handle-resume.mjs`,
+  four `.maestro/handle-resume-*.yaml`, proxy 8094). It passed on the first run: real OTP → left
+  at the handle step → cold compose opens the resume sheet with 0 uploads/0 `create_post` and
+  keeps the draft → cold `/you` shows an injected 500 as a profile error → explicit retry →
+  pick handle → one claim, no code replay → sign-out. Evidence: `.context/ios-gestures/1797623915353-4038486f2e/`.
+  Simulator shut down, own listeners stopped, local Supabase left up. Browser suite not rerun
+  (only settings changed since the 96/96 run; it has no e2e coverage of the new states).
+
+**Scope / next:** handle-resume work is complete across web, unit and native. Open: apply
+migration 034 to hosted (owner); diagnose the intermittent natural REST 401 (never reproduced
+since); physical-device/Android checks; owner launch content + hosted SMTP. No commit/push.
+
+## Update — 2026-12-18: a new post requires a handle (migration 034)
+
+Closed the "post with no byline" gap from the previous entry. Prior dirty work preserved.
+
+- **DB:** `034_create_post_requires_handle.sql` = 031's body + one guard after the idempotent
+  lookup: a NULL-handle author's *new* post raises **GG001**. A committed retry is unaffected.
+  New pgTAP `034_create_post_requires_handle_test.sql` runs as the real role. Five older pgTAP
+  files plus `scripts/test-post-race.mjs` now give fixture authors a handle. Applied
+  **locally only** via `npx supabase migration up`. **The hosted project needs this migration
+  before a client build that relies on it ships** (the client pre-check works without it).
+- **Client:** compose checks the handle before uploading. NULL → resume sheet → post; a failed
+  read is an inline error. A server GG001 → resume sheet → replay the same draft, and the
+  recovery gate does the same. Each has a one-resume guard against a sheet/post loop; a
+  browser test found that loop while the client read and server disagreed. Saves stay ungated.
+  `isHandleRequired` lives in `lib/profile.ts`.
+- **Fresh:** 350/350 pgTAP (30 files), post race pass, 531/531 unit (68 suites; 12 new),
+  clean tsc, **96/96 full browser suite** incl. new `e2e/post-handle.spec.ts`. Exact cleanup OK
+  (same three stale 2026-12-05 accounts only; zero orphan Storage objects). No native run.
+  I didn't produce a red run for the compose regressions: its file already had uncommitted
+  changes from earlier sessions, so there was no clean "before" to run them against. The
+  database guard's red run is the five pgTAP files that failed before their fixtures were updated.
+
+**Scope / next:** apply 034 to hosted (owner decision; with TESTFLIGHT.md flow) or keep it
+local until the next release. Remaining (since closed, see entry above): native Maestro for
+both resume paths; settings handle read. Natural REST 401 cause undiagnosed. No commit/push/hosted write.
+
+## Update — 2026-12-18: restored sessions can resume unfinished onboarding from /you
+
+Closed the gap named in the previous entry; prior dirty work preserved, branch unchanged.
+
+- `/you` used to swallow handle-read failures and showed a bare "your quests" for a persisted
+  session whose handle was never claimed. It now keys the read to the session UID and shows
+  either **pick your handle** (readable NULL) or **couldn’t load your profile. / retry profile**
+  (failed read). Neither auto-opens or auto-retries.
+- `AuthSheet` gained `resumeUid`: for the current session only, it skips email/code and starts
+  at a fresh profile read → handle claim (or completes if a handle now exists). Account changes
+  invalidate it like the OTP flow. Closing returns to the log.
+- **Fresh:** **523/523 unit tests / 68 suites** (9 new; 4 `/you` regressions red first), clean
+  TypeScript, new `e2e/you-resume.spec.ts` (real OTP, cold reload, injected REST 500) plus core
+  loop/sign-out/onboarding/auth-profile — **16/16 + 10/10 fresh-export browser checks**. The
+  e2e helper `verifyEmailCode` was split out of `completeEmailOnboarding` (same behaviour).
+  Inject 500 not 503 for REST GETs: postgrest-js 2.119 retries 503/520 GETs itself.
+  Screenshots: `.context/you-resume-{prompt,error}-{mobile,desktop}-web.png`.
+- Not done: native Maestro run of this path; settings still swallows its own handle read
+  (display only). Three stale `smoke-/seed-…fee406e3bf61` accounts from 2026-12-05 remain in
+  local Supabase — not from this run, left untouched.
+
+**Scope / next:** consider whether posting/saving while signed in with a NULL handle should
+route through the same resume: no migration rejects a post from a NULL-handle author, and
+compose/save only gate on a session (not checked in the browser). Natural REST 401 cause still undiagnosed. No commit, push, hosted write or EAS build.
+
+## Update — 2026-12-18: verified codes now have profile-only recovery
+
+Continued auth error classification/recovery; prior work is preserved and branch unchanged.
+
+- A verified OTP followed by a failed profile read previously fell into the bad-code catch.
+  Seven new regressions failed before implementation. `AuthSheet` now separates code acceptance
+  from an explicit profile stage/retry, clears the consumed code, waits for the matching provider
+  event and never re-verifies/resends a code during profile recovery. Missing/auth-unavailable
+  profiles are errors, not unclaimed handles. Readable null handles still enter onboarding.
+- `verifyCode` returns the verified session's matching user ID for follow-up work but does not
+  write provider state; SDK events remain authoritative. Profile read/claim APIs accept an
+  expected UID and reject another identity. Pending operations are coalesced; inputs/email
+  switching are disabled while busy; closing/sign-out/foreign-account transitions invalidate
+  late callbacks without dropping the expected OTP identity transition.
+- **Fresh:** **514/514 unit tests / 68 suites**, clean TypeScript and **12/12 fresh-export browser
+  checks**: four new/returning profile-recovery/save-intent cases plus eight existing core-loop
+  checks, mobile/desktop. New-user REST 401 and returning auth-user 503 are deliberately injected;
+  repeated explicit retries do not replay OTP or create premature saves/claims. Browser returning
+  handles are exact SQL fixture setup after real OTP acceptance, not fabricated auth.
+  Logs: `.context/auth-profile-{regression-red,jest-final,tsc-final,e2e}.log`.
+- Added `test:ios:auth` / `--auth-profile`, three Maestro files and
+  `scripts/native-auth-profile.mjs`. The same real actor signs in twice with fresh Mailpit codes;
+  the harness excludes already-used message IDs and records actor identity before handle claim
+  for exact cleanup. Synthetic read outages are marked; no admin auth or product test hook.
+- Initial native attempt `1797621503992-285def5bfb` passed actual OTP and the first-time
+  profile-error surface. Its first retry tap after a new automation driver started produced no
+  network request; screenshot/hierarchy retained the enabled retry panel. No handle claim or
+  subsequent auth replay occurred. Exact teardown and independent fixture audit passed. The
+  read-only retry now waits for animation/explicit enabled state and permits a repeat only if
+  no UI change occurred; mutations/code verification still never use automatic repeated taps.
+- Second attempt `1797621739726-0239d9fce5` passed first-time error/retry/claim and real log
+  intent with one OTP/claim. The returning code field never received focus/input: its saved
+  hierarchy shows an empty field/disabled verify button and the trace shows **zero returning
+  verify requests**, not a consumed/bad code. Exact cleanup/audit passed. Code-entry scripts
+  now retry only the reversible focus tap, assert the actual entered code and enabled button,
+  then send exactly once. The shared log claim flow gets the same entry guard. The returning
+  code-request flow also uses its own case label so its top-level log does not overwrite the
+  first request's log (both earlier timestamped Maestro result directories remain intact).
+- **Complete native pass:** `.context/ios-gestures/1797622044909-f79ba69026/`, log
+  `.context/auth-profile-ios-focused.log`; process exit 0 and state/cleanup logs checked. The
+  same real actor used two fresh Mailpit codes and exactly one verification each. First-time
+  profile REST 401 recovered to one handle claim/log; returning auth-user 503 recovered to the
+  existing handle/log with no new claim. No consumed-code replay, resend, post or save; source
+  post/photo/template/ordinal/XP history stayed identical. Actual final sign-out passed.
+- Saved trace also proves no other client REST mutation or Storage write. No unexpected
+  upstream REST 401 occurred in the complete run: the 401s there were explicitly marked QA
+  injections. This is recovery evidence, **not a diagnosis/fix of the older natural 401 cause**.
+  Independent audit covers **all three attempts**: exact accounts/mirrors/posts/photos/templates/
+  bookmarks/reports/ratings/XP/account analytics/Storage objects absent. Evidence:
+  `.context/auth-profile-invariants.json`, `.context/auth-profile-cleanup-verified.{json,log}`,
+  ignored audit helper and inspected `.context/auth-profile-retry{,-preview}.png` from the final
+  returning-user fault. Proxy logs omit credentials; ignored Maestro artifacts can contain
+  local code-entry screens and are not for publication.
+- Own Metro/image/proxy listeners stopped; dedicated simulator shut down; local Supabase left
+  running. Colima was already up; no I/O/disk failure, reset, volume deletion or app/keychain/
+  library cleanup. Unit/export/native runs stayed sequential with a 512 MB native driver heap.
+  No schema/policy change, dependency change or fresh pgTAP run.
+
+**Scope / next:** in-sheet verified-code/profile recovery is complete; do not repeat its matrix
+without a new change/failure. A separate product gap is cold/restored own-profile recovery after
+leaving unfinished onboarding: `/you` currently swallows handle-read failures and does not offer
+an explicit resume/read retry for a persisted session with a missing handle. Keep that separate
+from OTP replay, and do not assume the natural REST 401 root cause has been established.
+Physical-device/Android/cellular/performance checks and owner launch content/hosted SMTP remain
+separate. No commit, push, hosted write, EAS binary, TestFlight upload or deployment.
+
+## Update — 2026-12-18: report forms coalesce sends and isolate their target
+
+Continued the next native report-sheet gap; prior dirty work is preserved and branch unchanged.
+
+- Two regressions failed first: rapid same-frame presses sent two INSERTs, and a post/reporter
+  change retained the old note/reason/pending reply. `ReportSheet` now keys form state to that
+  pair, rejects late unmounted replies and synchronously guards one flight. Pending reasons/
+  note are read-only. A native keyboard-avoiding viewport supports ordinary note/send.
+  Existing copy, duplicate semantics, server policy and source-post visibility are unchanged.
+- **Fresh:** **501/501 unit tests / 67 suites**, clean TypeScript, **4/4 fresh-export browser
+  report cases** (before/after commit × mobile/desktop). Browser holds the first request to
+  verify pending field locks; cancel files nothing; explicit retry and a different duplicate
+  leave one original row with unchanged ID/date/reason/note and unchanged source history.
+  Logs: `.context/reports-{regression-red,jest-final,tsc-final,e2e}.log`.
+- Added `test:ios:reports` / `--reports`, `scripts/native-reports.mjs` and three Maestro files.
+  Real OTP/handle, local app auth/INSERTs and native touches only. A loopback proxy supplies
+  before/after-commit HTTP 503; source/history/report rows are independently checked by SQL.
+  Contract: `REPORTS.md`; runbook: `NATIVE_QA.md`.
+- Initial native attempt `1797619276332-36c4f228ee` stopped before reports: OTP verify
+  returned 200, then the handle-profile REST read returned 401, leaving the code-error screen.
+  No report case/INSERT occurred. Exact teardown and independent audit passed. Read-only clock
+  checks matched; no auth-product patch, backend restart or credential dump was made.
+- Second attempt `1797619471564-7b3d289190` passed cold onboarding and native report cancel/
+  reopen, then stopped before sending: iOS exposes the note as the combined accessibility text
+  "anything else anything else? (optional)", not the exact label. The selector now matches that
+  real text, and normal scrolls bring Back into view. No report INSERT occurred; exact cleanup
+  and independent audit passed. Logs/screenshots retain this test-authoring failure.
+- Third attempt `1797619677666-63148f55fa` passed onboarding, cancel/reopen and actual note
+  entry. The send accessibility frame still lay behind the keyboard; its simulated tap typed
+  `Y` into the note rather than sending. Trace proves zero report requests and unchanged
+  confirmation state, not a lost backend write. Exact teardown/audit passed. Added an actual
+  keyboard-avoiding viewport and a real upward scroll above the keyboard before send (no
+  forced/JS tap or hideKeyboard). Native note/body checks detect accidental typed characters.
+- Fresh checks after the actual keyboard-avoiding viewport fix passed again: **501 unit
+  tests / 67 suites**, clean TypeScript and **4 fresh-export browser cases**. Authoritative
+  logs: `.context/reports-{jest,tsc,e2e}-keyboard-final.log`.
+- Fourth run `1797620006198-45e6a9461d` passed both complete report matrices, actual keyboard
+  note/send, duplicate ID/date/content retention, source-history SQL checks, real Back to feed
+  and sign-out. Its final anonymous check incorrectly sought **i did this too**, which the UI
+  deliberately gates to signed-in viewers. Saved screenshot/hierarchy shows the public source
+  and no report controls. Fixed the test landmark to the actual anonymous footer **no ratings
+  yet.**; no product change. Exact teardown and independent audit passed for all four attempts.
+- **Complete native pass:** `.context/ios-gestures/1797620467543-23f743eefe/`, log
+  `.context/reports-ios-complete.log`; process exit 0 and state/cleanup logs checked. Cold
+  OTP/handle, cancellation, actual keyboard note/ordinary scroll/send, both HTTP-loss cases,
+  explicit retry, deliberate changed-content duplicate, report/quest Back, sign-out and cold
+  anonymous source access/no report controls all passed. Final mode sent six report requests:
+  before **503/201/409**, after **503/409/409**, leaving two original report rows with unchanged
+  IDs/dates/reasons/notes. Source posts/photos/templates/ordinals/ratings/XP and exact bookmark/
+  date stayed identical. Saved trace also proves no other client REST mutation or Storage write.
+- Independent read-only audit covers **all five attempts**, including failures and the earlier
+  partial matrix pass: exact accounts/mirrors/posts/photos/templates/bookmarks/reports/ratings/
+  XP/account analytics/Storage objects are absent. Evidence: `.context/reports-invariants.json`,
+  `.context/reports-cleanup-verified.{json,log}`, ignored audit helper, and inspected
+  `.context/reports-acknowledged{,-preview}.png` from the complete final run.
+- Own Metro/image/proxy listeners stopped; dedicated simulator shut down; local Supabase left
+  running. Colima was already running; no I/O/disk failure, reset, volume deletion, app/keychain/
+  photo-library cleanup or hosted write. Heavy suites stayed sequential with a 512 MB native
+  driver heap. Proxy diagnostics retain only safe codes/expiry enums, remaining lifetime and
+  latest-session-match booleans, never JWTs/auth bodies. No SQL changed; pgTAP was not rerun.
+
+**Scope / next:** report reliability is complete; do not repeat it without a new change/failure.
+A concrete next product issue is auth error classification/recovery: a successful OTP followed
+by a failed profile read must not say the code was wrong or require replaying a consumed code.
+Add an explicit profile-read retry and separately diagnose the intermittent initial REST 401;
+its cause was not established here. Physical-device/Android, cellular and performance checks
+remain separate; real launch content and hosted SMTP need the owner. No migration, dependency
+change, commit, push, hosted deployment, EAS binary or TestFlight upload.
+
+## Update — 2026-12-18: optional compose location uses a fresh fix and usable labels
+
+Continuing the optional compose-location native gap. All prior dirty work is preserved;
+branch unchanged, no shipping action taken.
+
+- Two new regressions failed first: compose browser capture inherited Expo's indefinite
+  location cache, and blank district/subregion fields prevented fallback to a usable city.
+  `captureLocation` now shares `getCoords` (fresh web maximumAge 0, unchanged native balanced
+  accuracy/foreground permission); `pickNeighbourhood` skips blank fields. Geocoder failure
+  still preserves coordinates with a null label. No schema, policy, XP, visual or dependency
+  change. New compose checks cover denial-posting, coordinate-only fallback and explicit clear.
+- **Fresh verification:** **498/498 unit tests / 67 suites**, clean TypeScript, **4/4 fresh-export
+  browser checks** (mobile/desktop), with actual local private posts and Storage cleanup.
+  Browser grant/movement/recapture posts the moved coordinates; cleared capture and denial
+  post null coordinates/label. Expo's real web geocoder is unsupported, so the browser exercises
+  the coordinate-only path without mocking it. Unit cases control rejected/empty geocoding.
+  Logs: `.context/compose-location-{regression-red,jest-final,tsc-final,e2e}.log`.
+- Added `npm run test:ios:location` / `--compose-location`, five Maestro files and
+  `scripts/native-compose-location.mjs`, reusing the guarded real-auth/upload harness.
+  Denied/granted/cleared cases create actual private posts with native picker/encoder and
+  Core Location; geography/labels, downloaded JPEG hashes, one upload/RPC/50 XP each and exact
+  source history are checked. Native geocoder output is recorded as observed, not forced.
+- **Complete native pass:** `.context/ios-gestures/1797618444366-4cb5a52de5/`, log
+  `.context/compose-location-ios-initial.log`; process exit 0 and state/cleanup logs checked.
+  Actual system denial allowed a location-free private post. Actual foreground grant stored
+  (51.5,-0.07) with the real native geocoder's **Southwark** label. Capture then clear stored
+  null coordinates/label. No location prompt on form entry or in the already-granted clear case.
+  Each used one actual upload/RPC and one 50-XP award: three private posts/photos and 150 XP.
+  All JPEGs were **442,569 bytes, 1206×804**, with actual downloaded SHA-256 matching upload.
+  Source post/photo/template/ordinal/XP and bookmark snapshots stayed identical; zero app
+  Storage DELETEs. Harness-owned media cleanup remains separate and happened before sign-out.
+- Independent read-only audit proves this run's exact accounts/mirrors/posts/photos/templates/
+  bookmarks/ratings/XP/account analytics/Storage objects absent. Evidence:
+  `.context/compose-location-{measurements.json,cleanup-verified.json,cleanup-verified.log}`,
+  ignored audit helper, and inspected `.context/compose-location-granted{,-preview}.png`.
+  Native geocoding succeeded in this run; rejected/empty geocoder outcomes are controlled unit
+  coverage and the actual unsupported web adapter, **not forced native geocoder outages**.
+- Own Metro/image/proxy servers stopped; dedicated simulator shut down; simulated location
+  cleared and only that Expo Go host's foreground-location permission reset. Local Supabase
+  left running. Colima started normally (stopped at entry), no I/O/disk failure, cleanup of
+  unrelated data, app/library/keychain reset or Docker volume deletion. Heavy suites ran
+  sequentially, with the native Maestro heap bounded to 512 MB. No SQL changed; no fresh pgTAP.
+
+**Scope / next:** optional compose location is complete; do not repeat it without a new
+change/failure. A separate native gap is the report-sheet lifecycle from quest detail (entry,
+cancel/submit and return). Physical-device/Android, cellular loss and large-grid performance
+remain release checks; real launch content and hosted SMTP still need the owner. No commit,
+push, hosted write, EAS binary, TestFlight upload or deployment.
+
+## Update — 2026-12-17: Nearby transport retries retain their chosen location
+
+Continuing the next native gap; all prior dirty work is preserved and the branch is unchanged.
+
+- Found a front-door wiring bug: the Nearby network-error **try again** action used GPS reload,
+  silently moving the browse if the device moved while offline. It now uses same-origin refresh;
+  denial retry and ready **update location** still request a fresh fix. No hook/schema/visual
+  redesign or dependency change. The new front-door regression failed before the fix.
+- Fresh checks: **488/488 unit tests / 66 suites**, clean TypeScript, **4/4 fresh-export Nearby
+  browser checks** (mobile/desktop: new first-read error retry plus existing pagination matrix).
+  Browser GPS counts prove zero on home, one through movement+transport retry, two only after
+  explicit location update. Logs: `.context/native-nearby-{regression-red,unit,tsc,e2e}.log` and
+  `.context/native-nearby-jest-isolated.log`. The earlier overlapping full run had one existing
+  saved-quest retry test fail; the isolated full run passed. No unrelated product edit made.
+- Added `test:ios:nearby`, six `.maestro/nearby-*.yaml` flows and `scripts/native-nearby.mjs`.
+  Uses actual Core Location/system dialogs, precise simulator-only permission resets, real
+  app auth/reads and loopback HTTP failure injection; source-history snapshots and exact cleanup.
+- Initial native attempt `1797535393023-3f907d8262` was intentionally stopped during startup
+  under disk pressure (before OTP/account creation); its exact fixture teardown passed. Completed
+  device logs only were losslessly gzip-compressed and byte-compared, recovering 519,557,275
+  bytes across 50 logs. Screenshots/traces kept; no reset, Docker volume deletion or other-user
+  data cleanup. `.context/native-nearby-log-compression.json` records exact paths/sizes.
+- **Complete native pass:** `.context/ios-gestures/1797535569975-52be381079/`, log
+  `.context/native-nearby-ios-isolated.log`; process exit 0 and state/cleanup logs checked.
+  Real system denial and denied retry/quest return sent zero Nearby requests. Real foreground
+  opt-in led to the injected first-read 503. With simulated movement from (51.5,-0.1) to
+  (51.5,-0.2), transport retry and quest return still sent the original origin and returned
+  fixture 0 first; only **update location** used the moved origin and returned fixture 5 first.
+  Real sign-out and cold home passed with no cold-home Nearby request. Source post/photo/
+  template/ordinal/XP and bookmark snapshots were identical. Six fixture rows only: this is
+  permission/focus/reanchoring coverage, not another pagination or large-grid performance run.
+- The isolated run used `JAVA_TOOL_OPTIONS=-Xmx512m`. Run heavy export/unit/native suites
+  sequentially on this Mac. Independent read-only cleanup audit covers **both attempts**:
+  exact accounts/mirrors/posts/photos/templates/bookmarks/ratings/XP/account analytics/Storage
+  objects are absent. An initial audit typo (`ratings.user_id` instead of `rater_id`) was corrected
+  in the ignored read-only helper; no data mutation was involved. Evidence:
+  `.context/native-nearby-{invariants.json,cleanup-verified.json,cleanup-verified.log}` and
+  inspected `.context/native-nearby-updated{,-preview}.png` (synthetic QA images).
+- Own Metro/image/proxy listeners stopped; dedicated simulator shut down; simulated location
+  cleared and only that Expo Go host's foreground-location permission reset. Local Supabase
+  left running. Colima was simply stopped at entry and started normally; no I/O error, app/
+  library/keychain reset or volume deletion. No SQL change, so pgTAP was not rerun.
+
+**Scope / next:** this Nearby lifecycle slice is complete; do not repeat it without a new
+change/failure. Another independent native gap is optional compose location capture (denial
+must still permit a location-free post; grant/reverse-geocode miss must preserve the correct
+optional coordinates/label). Physical-device/Android, cellular loss and large-grid performance
+remain release checks; real launch content and hosted SMTP need the owner. No commit, push,
+hosted write, EAS binary, TestFlight upload or deployment.
+
+## Update — 2026-12-16: author removal uncertainty now withholds misleading cancellation
+
+Continued the handoff's native author-removal step. Prior work is preserved and uncommitted;
+branch unchanged. **The native removal slice is complete.**
+
+- Added `npm run test:ios:removal`, a focused real OTP/handle + native picker/editor/redo flow.
+  It reuses the guarded loopback post proxy, extended only for exact-ID `delete_post` faults.
+  Two paired cases are public/after removal commit and private/before commit (not a four-way
+  matrix). Real app actions create and remove the posts; SQL seeds an owned bookmark and a
+  legitimate public-post rating, then verifies history. Actual bytes are downloaded after
+  removal; no app Storage DELETE is allowed. Harness-owned Storage cleanup remains separate.
+- A new unit regression first failed because **keep it** remained available after a lost
+  removal reply. `DeletePostControl` now hides it once the operation starts, while initial
+  cancellation, explicit same-ID retry and ordinary navigation remain. This avoids implying
+  undo when the server may already have removed the post. The browser regression checks this
+  against an actual committed removal, not only a mock.
+- **Fresh verification:** **486/486 unit tests / 66 suites**, clean TypeScript and
+  **4/4 fresh-export browser removal cases** (both visibilities, mobile/desktop). No schema or
+  XP/Storage-policy change; pgTAP was not rerun. Logs:
+  `.context/native-removal-{jest-final,tsc-final,e2e-final,regression-red}.log`.
+- Native attempts: `1797444608160-27c780982e` failed an initial post read with 401/PGRST303
+  during handle onboarding; no media/post/removal had happened. The next cold onboarding
+  passed. `1797444860024-1bb610c662` reached the real redo picker/form but its keyboard-dismiss
+  scroll could not reach the offscreen heading; no upload/RPC had happened. Both fixture
+  teardowns passed. The flow now taps the non-interactive photo above the keyboard instead of
+  scrolling to that heading or using Maestro hideKeyboard (which can hit the pinned Post).
+- `1797445154305-bcc57830d6` created its real public redo successfully, then stopped at a
+  verifier assumption: redo XP is template-scoped, not keyed by the post ID. Storage/account
+  teardown passed. The verifier now checks the real existing anti-farming contract: the two
+  same-template completions share one 50-XP award, even after soft deletion. Server math was
+  not changed. Only the current target's tombstone may change; other tombstones are checked.
+- `1797445433484-93ef784164` passed the complete public/after case, including no misleading
+  cancellation, exact retry, stable timestamp, empty log, owner not-found link and retained
+  photo bytes. Private creation/cancellation reached ordinal 3 with still only 50 XP, but the
+  first removal tap after a new Maestro driver started sent no RPC. Its unchanged confirmation
+  screenshot/trace distinguish this from a lost server outcome. Teardown and an independent
+  audit passed for all four completed runs. Confirmation/error/retry now share one continuous
+  driver session; no forced/JS/destructive repeat taps were added to the app or harness.
+- `1797446032011-7d94a37fa2` again passed the public case in one driver lifetime. Private
+  creation passed, but its tile tap immediately after opening the log did not open the quest;
+  no removal was attempted. The trace used a pre-wait accessibility frame while native
+  navigation was settling. Explicit animation waits plus a detail-only readiness assertion
+  now precede removal. That run's fixture audit was clean too.
+- **Complete successful native run:** `.context/ios-gestures/1797446533036-008f12e12f/`, log
+  `.context/native-removal-ios-settled.log`. Both paired cases, initial cancellation, exact-ID
+  retries, stable tombstones, empty refreshed logs, owner/anonymous not-found links, foreign
+  control absence and sign-out passed. Two real uploads/creates and four removal requests.
+  Each retained JPEG was **442,569 bytes, 1206×804** and still downloaded after removal with
+  its original SHA-256. All three completions and ordinals 1/2/3 remain, with a single 50-XP
+  template award; bookmark/date, rating, templates and all other post fields stayed identical.
+  There were zero app Storage DELETEs; harness teardown later removed only its own media.
+- Independent read-only cleanup audit covers **all six completed manifests**, including failed
+  attempts: exact accounts/posts/photos/templates/saves/ratings/XP/Storage objects are absent.
+  Own Metro/image/proxy servers stopped; dedicated simulator shut down; local Supabase left
+  running. Synthetic Photos inputs were not broadly cleared. Evidence:
+  `.context/native-removal-{measurements.json,cleanup-verified.json,cleanup-verified.log}` and
+  inspected `.context/native-removal-empty-log{,-preview}.png` from the final private case.
+- Colima was stopped at entry and was started normally. No reset, volume deletion, hosted
+  write, dependency/version change, commit, push, EAS binary or deployment. About 7 GB free
+  at entry; own simulator/runtime reduced available space but no disk/I/O failure occurred.
+
+The runbook and cancellation contract are in `POST_REMOVAL.md` and `NATIVE_QA.md`.
+
+**Scope / next:** do not rerun the completed removal matrix without a new change/failure.
+A separate native gap is nearby/location permission opt-in/denial and refresh/return behavior.
+Hardware/Android, real cellular loss and large-list memory/performance remain release checks;
+real launch photos/catalog and hosted SMTP still need the owner. No shipping action was taken.
+
+## Update — 2026-12-15: native profile/settings/blocked-manager lifecycle is covered
+
+Owner was unsure whether disk/Docker had interrupted the previous build. Confirmed the
+2026-12-14 upload-recovery slice was complete (485 full-suite unit tests, 16 browser checks,
+complete native matrix and independent cleanup). Continued its next native lifecycle gap.
+All prior changes are preserved; everything remains local/uncommitted on the same branch.
+
+- Added **`npm run test:ios:blocks`**, a focused mode with five new Maestro flows and
+  `scripts/native-block-lifecycle.mjs`. It reuses actual cold OTP/handle and ordinary native
+  UI/auth with synthetic fixture photos; no product hook, admin session or fabricated success.
+  The loopback-only proxy on **8093** points solely at the already-validated local backend.
+  The normal gesture/log/upload modes keep their existing coverage and do not inherit this
+  longer matrix. `.env`, dependency versions and hosted settings are unchanged.
+- Actual quest byline → author: cancel then confirm block; profile → manager: cancel then
+  lose an unblock acknowledgement **before** or **after** real DELETE commit. Each case has
+  one block and exactly two DELETE attempts with identical owner/target filters. At the lost
+  acknowledgement SQL proves the row exists only in the before case. Uncertainty retains the
+  row, with no misleading keep-blocked action; explicit retry confirms removal.
+- Real Back returns to the mounted blocked profile while its preference GET is unavailable.
+  The six now-readable post IDs actually arrive *after* acknowledged unblocking, but the grid
+  stays hidden behind the known block and explicit preference retry — not a false empty author.
+  Retry restores the grid, then opening a quest and returning verifies native focus freshness.
+- Settings → manager lists **31 synthetic identities** across the 30-row boundary. Remove the
+  first row, exhaust a continuation HTTP outage, retain the list and retry the same UUID cursor
+  to reach the last account. The other 30 block IDs and original timestamps remain identical.
+  Sign-out then cold `/blocked` and `/settings` redirect home with no prior controls; `/you`
+  opens identity entry. Source posts/photos/ordinals/saves and both users' XP history remain
+  exactly unchanged throughout. No client/product change was needed for this slice.
+- **Fresh verification:** **47/47 focused unit tests / 4 suites**, clean TypeScript, script
+  syntax and whitespace checks, and one complete native mode on **GetGo Zagreb QA / iOS 26.3 /
+  SDK 57 Expo Go**. Stronger post-ack read ordering was also replay-checked against the saved
+  trace. No fresh browser or pgTAP run (no web/product/schema changes); prior totals above
+  are historical, not rerun here.
+- Main teardown and an independent read-only audit prove all **33 exact fixture identities**,
+  mirrors/posts/photos/templates/blocks/saves/XP/analytics/Storage objects absent. Own servers
+  stopped; dedicated simulator shut down; local Supabase left running. Colima was simply
+  stopped at entry and started normally; no I/O error, disk cleanup, data reset or volume
+  deletion was needed this time (about 6.9 GB free at entry).
+- Evidence: `.context/native-blocks-{unit,tsc,ios-initial}.log`,
+  `.context/native-blocks-{invariants,cleanup-verified}.json`,
+  `.context/ios-gestures/1797293242950-932e863601/` (per-case traces/screenshots, state and
+  cleanup logs), and inspected `.context/native-blocks-profile-restored{,-preview}.png`.
+  Runbook/coverage notes: `NATIVE_QA.md`, `BLOCKED_ACCOUNTS.md`, `AUTHOR_PROFILES.md`.
+
+**Scope / next:** this native lifecycle slice is complete; do not repeat it without a new
+change/failure. Another independent simulator gap is author post-removal cancel/confirm and
+soft-deletion return (existing web/unit coverage), not more block-loop work. Hardware/Android,
+real cellular loss and large-archive memory/performance remain release checks. Real launch
+photos/catalog and hosted SMTP still need the owner. No migration, dependency, reset, hosted
+write, version bump, commit, push, deployment, EAS binary or TestFlight upload was made.
+
+## Update — 2026-12-14: upload retries confirm existing photos before resending
+
+Continued the handoff's native upload-response-loss and unused-upload-cleanup step. All prior
+local changes are preserved; this pass is also uncommitted on the unchanged branch.
+
+- **Product fix:** `createPostDraft` now reads the same immutable key after an upload error.
+  Matching byte size + JPEG content type reuses the already-stored photo without resending.
+  Only a confirmed missing-object `statusCode` 404 permits uploading the cached bytes to the
+  same key. Unreadable/unknown or mismatched metadata fails closed without upload or RPC;
+  a later explicit retry keeps the original intent. The 409 race fallback, account checks,
+  disposal guard and post-commit retention rules remain. The first upload adds no read.
+- The native/direct probes reproduced a large duplicate upload followed by a stalled metadata
+  read on the local stack; the original JPEG was still intact. Avoiding that redundant upload
+  fixes the observed retry path without changing dependencies, Storage policies or the server.
+  Do not claim a proven socket-pooling root cause: forcing connection-close did not fix it.
+- Added **`npm run test:ios:uploads`** and continuous Maestro retry/edit/leave scenarios. The
+  existing loopback-only proxy withholds one actual successful upload acknowledgement behind
+  HTTP 503; it snapshots the object/post/RPC counts at that point. All picker/editor, encoder,
+  UI, auth, Storage writes/removal and post RPCs remain real. Traces are bounded and omit JWTs,
+  auth bodies and query tokens; only safe transport headers and backend error codes are kept.
+- **Verified:** **485/485 unit tests / 66 suites**, clean TypeScript, **16/16 fresh-export
+  browser post-reliability checks**, mobile and desktop. New checks cover a real missing-key
+  metadata reply (HTTP 400 carrying code 404) and an unreadable metadata reply before a later
+  successful check. Unit cases also cover size/type mismatch, disposal during info, cached
+  bytes and the duplicate race. No SQL changed; pgTAP was not rerun.
+- **Native verification complete:** successful root
+  `.context/ios-gestures/1797281368955-44782366c5/`, log
+  `.context/native-uploads-ios-auth-trace.log`. Cold onboarding, actual picker/editor, all three
+  scenarios, cold empty-compose entries and sign-out passed. Four uploads total: one reused
+  after a matching info read, two for edit/new intent, one abandoned on leave. The app issued
+  two exact-single-key DELETEs. Only two post RPCs, two private posts/photos and 100 XP; each
+  stored JPEG was **442,569 bytes, 1206×804**, with downloaded bytes matching the original
+  upload SHA-256. No abandoned post, duplicate award or kept reminder.
+- Earlier artifacts retain real test-authoring/environment failures: Select All was absent,
+  so edit now appends `ed` at the title's end; one email was truncated during keyboard setup,
+  so the flow waits for keyboard animation and asserts the exact email before sending, with
+  a proxy guard before signup. Its exact empty mistyped account was removed and recorded in
+  `1797280990643-3b9ceafa57/typing-cleanup.json`. One subsequent initial log read returned 401;
+  its ordinary failed/retry screen is not a render crash. The next cold onboarding passed.
+- Colima had filesystem I/O errors after the interruption. Restarted its existing VM without
+  deleting containers/volumes or resetting Supabase; direct SQL and all health endpoints
+  recovered. Disk space fluctuated below 250 MB. Losslessly gzipped completed native
+  `device-simulator.log` files (about 819 MB recovered), retained all screenshots/command/top-level
+  logs, and removed only SHA-confirmed duplicate synthetic input copies (master retained).
+  Unrelated files/data were untouched. Independent cleanup covers **13 completed native/probe
+  manifests**, including the exact mistyped account: zero owned accounts/posts/templates or
+  Storage objects. Own Metro/image/proxy servers stopped; dedicated simulator shut down;
+  local Supabase left running. Synthetic Photos inputs and dead-account local data were not
+  broadly cleared. Screenshot `.context/native-uploads-edited{,-preview}.png` was inspected.
+
+Evidence: `.context/native-uploads-{jest-final,tsc-final,e2e-complete}.log`,
+`.context/native-uploads-measurements.json`, `.context/native-uploads-cleanup-verified.{log,json}`,
+and the native root above. See `NATIVE_QA.md` and `PHOTO_POSTING.md` for the runnable contract.
+
+**Scope / next:** this upload-recovery slice is complete. Useful next independent native gap:
+profile/settings/blocked-manager lifecycle; do not repeat already-verified upload scenarios
+without a new change/failure. No migration, dependency, reset, hosted write,
+version bump, push, deployment or new product debug hook. Real-device/Android/cellular and
+large-list memory/performance remain release checks; real launch content and hosted SMTP need
+the owner. Keep the existing dedicated simulator/tool paths from the previous entries.
+
+## Update — 2026-12-13: native kept posts survive process restarts without duplicate uploads/XP
+
+Owner asked to continue from the handoff. Completed its native durable post-recovery QA step.
+All prior local changes were preserved. This pass's changes are also uncommitted; branch unchanged.
+
+- Added **`npm run test:ios:recovery`**, a focused mode of the existing explicit-device/local-only
+  runner. It reuses real OTP + handle onboarding, imports a synthetic 10MB PNG, and drives the
+  actual iOS picker/editor, encoder, private compose form, AsyncStorage, process termination,
+  kept-attempt screen, explicit **check post**, a second cold compose entry and sign-out.
+- New `scripts/native-post-recovery.mjs` owns a loopback proxy on **8093**, forwarding only to
+  the already-validated local Supabase on **54321**. Only the child Metro's backend URL changes;
+  `.env`/hosted settings are untouched. One case returns 503 before forwarding the RPC (no post
+  exists); the other consumes a real successful 200 RPC response, then returns 503 instead
+  (the post already exists). These are bounded **HTTP outage** checks, not socket/airplane-mode
+  or cellular certification. No fake successful reply, admin-auth bypass or product debug hook.
+- Exact original/replayed RPC bodies must match, including ID, paths, dimensions and private
+  text. Each intent has exactly two observed RPC requests and one upload. Recovery never
+  reopens the picker. Stored rows prove one post/photo/50-XP award per intent, two posts and
+  100 XP total; second cold entries prove the reminders cleared. Actual downloaded JPEG bytes,
+  metadata size/type/dimensions and signature are checked. Both cases stored **442,569 bytes,
+  1206×804** from the real picker/encoder path.
+- Compose privacy options now expose selected/disabled state and have a 44pt target. The
+  native flow checks PRIVATE selected before sending; a component regression also checks
+  the selected state, private submission payload and disabled state while locked. No palette,
+  copy, schema, XP math or recovery/replay semantics changed.
+- **Verified:** **479/479 unit tests / 66 suites**, clean TypeScript, **4/4 fresh-export browser
+  recovery checks** (both outcomes, mobile and desktop), and a complete native recovery run
+  with both cases, SQL invariants, actual Storage checks and sign-out. Native failure artifacts
+  remain: generic Maestro `hideKeyboard` hit the pinned Post action early; with a keyboard
+  open a privacy target could be behind the pinned bar; and a redundant live compose link
+  missed a picker tap during navigation. The flow now taps the non-action COST label to
+  dismiss the keyboard, asserts PRIVATE selected, never auto-repeats Post, and cold-opens
+  each submission with an animation wait. These are test-authoring corrections, not evidence
+  of a duplicate-post product bug. The early public request never reached Postgres.
+- Upload cleanup uses the test account's token **in memory only**, through the real Storage
+  DELETE API, before exact DB/account teardown. JWT/auth response bodies are not saved in the
+  fixture manifest. All four run manifests were independently checked for zero owned accounts,
+  posts, source templates or Storage objects. Own Metro/image/proxy servers stopped; dedicated
+  QA simulator shut down; local Supabase left running. Imported synthetic Photos assets remain
+  in that dedicated simulator, and aborted runs can retain only their dead-account local
+  reminders; there is no broad library/app-data reset.
+- Evidence: `.context/native-recovery-{jest-final,tsc-final,e2e,ios-complete}.log`,
+  `.context/native-recovery-{measurements.json,cleanup-verified.log}`, and
+  `.context/ios-gestures/1797177201617-7f572ec89d/` (per-case traces/screenshots, exact requests,
+  state checks and cleanup). Inspected `.context/native-recovery-restored{,-preview}.png`.
+  See `NATIVE_QA.md` and `PHOTO_POSTING.md` for commands and boundaries. No SQL changed;
+  pgTAP was not rerun (the earlier 340-check result is historical, not a fresh result here).
+
+Use the same ignored Maestro/JDK paths and dedicated simulator as the previous entry. Recovery
+also requires 8093 free. `test:ios:gestures` and `test:ios:log` keep their existing coverage;
+the new mode does not silently add photo picking to those commands.
+
+**Scope / next:** no dependency, migration, reset, hosted write, version bump, push or deployment.
+Useful next: extend native coverage to a lost upload acknowledgement / upload-only abandonment
+(same immutable key on retry; safe unused-upload cleanup), which still has browser-only fault
+coverage. Real-device cameras, Android, socket/airplane-mode behavior and large-list memory/
+performance remain release checks. Real launch content and hosted SMTP still require the owner.
+
+## Update — 2026-12-13: native log/manager regression and a tappable quest back chip
+
+Owner asked to continue from the handoff. Followed its native interaction recommendation.
+Changes are local/uncommitted; branch unchanged. See `NATIVE_QA.md` for the runnable contract.
+
+- Extended the isolated Maestro runner with real cold `/you` email OTP, handle claim, actual
+  handle persistence, a terminated/reopened Expo Go session, saved-tab swipes, bookmark-manager
+  cancel/removal, pagination over 33 saves, manager/quest return and sign-out. Two saves have
+  visible sources; 31 have template metadata but no source post. The code comes from the
+  run's real Mailpit message, not a fixed OTP or admin-minted session. No product test bypass.
+- Default `test:ios:gestures` now includes the original feed/carousel flow plus these log flows.
+  New `npm run test:ios:log` runs only the three auth/log flows for focused iteration. The
+  runner records account/bookmark/template IDs, compares all retained saves and original dates,
+  and snapshots source posts/photos/ordinals/XP before and after removal. Exact teardown is
+  checked with reads, not merely assumed from successful DELETEs.
+- **Found/fixed a real native back bug.** A center tap on the quest sheet's back chip did not
+  close it: its accessibility frame was y=32..72pt, under the iOS status bar. `QuestSheet` now
+  positions the entire target below the safe inset, including its top hit slop. The original
+  32pt zero-inset web position is unchanged; the photograph still extends behind the status
+  bar. A regression checks the hardware inset and returning to zero inset. The native center
+  tap now returns to the selected saved tab; real swipes still select quests/saved afterward.
+- Three cancellation tests (blocked manager, saved manager and quest unsave) intermittently
+  failed with rapid synchronous `fireEvent` sequences, while focused reruns passed. Their
+  ordinary confirmation/cancel/reopen presses now use awaited `userEvent` interactions.
+  Explicit duplicate-tap/race tests still use the original synchronous events and assertions.
+- **Verified:** **478/478 unit tests / 66 suites**, clean TypeScript, **6/6 fresh-export browser
+  checks** (cold exits and both lost-removal variants, mobile/desktop), and a complete successful
+  native `test:ios:log` run. Native SQL checks confirmed one exact bookmark removed, all 32 other
+  saves/IDs/dates unchanged, and unchanged source posts/photos/ordinals/XP. The original native
+  feed/carousel flow also passed earlier in this pass; the final post-fix native run was the
+  focused log command, not another combined run. No SQL changed; pgTAP was not rerun.
+- Initial native test-authoring issues are preserved in the logs: saved tiles use template
+  titles, not source captions; `scrollUntilVisible` DOWN reaches later rows; and settings must
+  finish its async handle lookup before locating a coordinate tap on sign-out. Those selector/
+  readiness corrections are distinct from the reproduced status-bar product bug.
+- Evidence: `.context/native-back-chip-{focused,jest-final,tsc-final,e2e}.log`,
+  `.context/native-log-ios-complete.log`, and
+  `.context/ios-gestures/1797176052805-d649c7575c/` (all three flows, state checks, cleanup).
+  Inspected `.context/native-log-saved-return{,-preview}.png` shows saved selected after the
+  manager and quest visits with the removed tile absent. All six manifests from this pass
+  were checked empty after teardown, including exact cleanup of the interrupted first run.
+  Owned Metro/photo servers stopped; dedicated QA simulator shut down; local Supabase left up.
+
+This workspace's Maestro/JDK are in ignored `.context/native-qa/tools/`, not global PATH:
+`MAESTRO_BIN="$PWD/.context/native-qa/tools/maestro/bin/maestro"`,
+`JAVA_HOME="$PWD/.context/native-qa/tools/jdk-21.0.13.1+2/Contents/Home"`.
+Include `/opt/homebrew/bin` in PATH for Docker. Boot the dedicated **GetGo Zagreb QA** simulator
+(`450C611B-0094-4B5D-B8A8-2B489CD44BFA`) and supply it as `GETGO_IOS_UDID` before running.
+
+**Scope / next:** no dependency, migration, hosted write, reset, version bump, push or deployment.
+The native saved-manager/return gap is covered for this simulator. Hardware, Android and
+large-log memory/performance remain separate. Useful next: native durable post-recovery QA
+(kept request → app restart → check post), since the native photo pass predates that feature.
+Real launch photos/completed-post catalog and hosted SMTP still require the owner.
+
 ## Update — 2026-12-13: every saved bookmark can be managed without opening a post
 
 Owner said “keep it coming! … keep building.” Added **saved → manage saved quests** (`/saved`).

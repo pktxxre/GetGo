@@ -43,6 +43,11 @@ cannot clear the new viewer's origin. On web, capture explicitly overrides Expo'
 `maximumAge: Infinity` with zero; otherwise a location update could keep an indefinitely cached
 browser fix. Native capture options are unchanged.
 
+The inline **try again** action distinguishes a denied capture from a transport error. After
+denial it may request location again; after a failed first feed read it retries with the already
+chosen coordinates. Moving while offline must not silently reanchor that retry. The ready
+**update location** action still deliberately captures a new position and resets pagination.
+
 The shared `usePostList` now treats the cursor as a generic opaque type. Existing time-feed
 and saved tuples are unchanged. Nearby inherits retained-grid retry, deduplication, stale reply
 rejection, immediate viewer isolation and atomic refresh of the complete loaded page window.
@@ -74,7 +79,10 @@ browser harness waits for the horizontal panel to land before scrolling/clicking
 footer; no forced/JavaScript click is used. Do not run browser fixture population alongside
 pgTAP: the older 022 test assumes an otherwise-small nearby catalog before its limit.
 
-Native interaction, large-grid performance and production deployment remain separate gates.
+`npm run test:ios:nearby` exercises native permission dialogs, denial/opt-in, a first-read HTTP
+outage, movement before same-origin retry, quest return, explicit reanchoring and lazy cold home.
+See `NATIVE_QA.md`. Large-grid performance, physical hardware and production deployment remain
+separate gates.
 
 Verified 2026-12-12: **447 unit tests / 63 suites**, **329 pgTAP checks / 28 files**, clean
 TypeScript, **60 full-suite production-export browser checks**. After final empty-geography
@@ -83,3 +91,16 @@ fresh export. Logs: `.context/nearby-pages-jest-isolated.log`,
 `.context/nearby-pages-pgtap-final.log`, `.context/nearby-pages-tsc-final.log`,
 `.context/nearby-pages-e2e-{final,last-change}.log`. Inspected
 `.context/nearby-pages-retry.png`. Migration 033 is applied locally only; no hosted deployment.
+
+
+Verified 2026-12-17: fixed the front-door first-read transport retry to reuse its opted-in
+origin. The new UI regression failed before the fix. **488 unit tests / 66 suites**, clean
+TypeScript and **4 fresh production-export Nearby browser checks** passed. Browser GPS stayed
+at one capture after movement+transport retry; only explicit update made it two. Native real
+permission denial/opt-in, initial HTTP outage, moved-device same-origin retry, quest return,
+explicit reanchor and cold signed-out home all passed. Exact source history stayed unchanged;
+both native attempts' fixture accounts/rows/objects audited absent. Evidence:
+`.context/native-nearby-{regression-red,e2e,ios-isolated}.log`,
+`.context/native-nearby-jest-isolated.log`, `.context/native-nearby-invariants.json` and
+`.context/native-nearby-cleanup-verified.json`. No fresh pgTAP (no SQL change), hosted deployment
+or physical-device certification.
