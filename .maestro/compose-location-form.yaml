@@ -1,0 +1,45 @@
+appId: host.exp.Exponent
+---
+- stopApp: host.exp.Exponent
+- openLink: ${PROJECT_URL}/--/compose
+- extendedWaitUntil:
+    visible: choose a photo
+    timeout: 90000
+- assertNotVisible: Allow While Using App
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: choose a photo
+- extendedWaitUntil:
+    visible: Photos
+    timeout: 15000
+- tapOn:
+    point: 17%, 25%
+- assertVisible: Choose
+- tapOn: Choose
+- assertVisible: replace photo
+- scrollUntilVisible:
+    element:
+      text: quest name
+    direction: DOWN
+    centerElement: true
+- tapOn: quest name
+- inputText: ${TITLE}
+- scrollUntilVisible:
+    element:
+      text: 'caption.*'
+    direction: DOWN
+    centerElement: true
+- tapOn: 'caption.*'
+- inputText: ${CAPTION}
+- scrollUntilVisible:
+    element:
+      text: COST
+    direction: DOWN
+    centerElement: true
+- tapOn: COST
+- scrollUntilVisible:
+    element:
+      text: add location
+    direction: DOWN
+    centerElement: true
+- assertNotVisible: Allow While Using App

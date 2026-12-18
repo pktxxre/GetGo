@@ -1,0 +1,26 @@
+appId: host.exp.Exponent
+---
+- tapOn:
+    text: 6-digit code
+    retryTapIfNoChange: true
+- waitForAnimationToEnd:
+    timeout: 5000
+- inputText: ${OTP}
+- assertVisible: '.*${OTP}.*'
+- assertVisible:
+    text: let me in
+    enabled: true
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    text: let me in
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: 'your code worked, but we couldn’t load your profile. try again.'
+    timeout: 60000
+- assertVisible: finish signing in
+- assertVisible: retry profile
+- assertNotVisible: 6-digit code
+- assertNotVisible: your handle
+- assertNotVisible: 'that code didn’t match. check it, or send a new one.'
+- takeScreenshot: auth-${CASE}-verified-profile-unavailable

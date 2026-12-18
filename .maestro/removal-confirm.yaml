@@ -1,0 +1,35 @@
+appId: host.exp.Exponent
+---
+- openLink: ${PROJECT_URL}/--/you
+- assertVisible: '@${HANDLE}'
+- assertVisible: ${CAPTION}
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: ${CAPTION}
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible: i did this too
+- scrollUntilVisible:
+    element:
+      text: remove this post
+    direction: DOWN
+    centerElement: true
+- tapOn: remove this post
+- assertVisible: 'remove this post\?'
+- scrollUntilVisible:
+    element:
+      text: keep it
+    direction: DOWN
+    centerElement: true
+- tapOn: keep it
+- assertNotVisible: keep it
+- tapOn: remove this post
+- scrollUntilVisible:
+    element:
+      text: remove post for good
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible: 'photo links already shared may still work.*'
+- takeScreenshot: removal-${CASE}-confirmation

@@ -1,0 +1,19 @@
+appId: host.exp.Exponent
+---
+# The keyboard can occlude a control whose accessibility frame still says "visible".
+# Scroll the form's margin above it, not inside the multiline input.
+- swipe:
+    start: 10%, 46%
+    end: 10%, 24%
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 5000
+- scrollUntilVisible:
+    element:
+      text: send report
+    direction: DOWN
+    centerElement: true
+- takeScreenshot: report-${CASE}-send-reachable
+- tapOn:
+    text: send report
+    retryTapIfNoChange: false

@@ -1,0 +1,9 @@
+appId: host.exp.Exponent
+---
+- tapOn: update nearby location
+- extendedWaitUntil:
+    visible: 'native smoke ${TAG} 5'
+    timeout: 45000
+- assertVisible: update nearby location
+- assertNotVisible: Allow While Using App
+- takeScreenshot: nearby-explicitly-moved

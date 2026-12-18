@@ -1,0 +1,17 @@
+appId: host.exp.Exponent
+---
+- openLink: ${PROJECT_URL}/--/
+- extendedWaitUntil:
+    visible: 'native smoke ${TAG} 0'
+    timeout: 90000
+- assertNotVisible: Allow While Using App
+- tapOn: nearby
+- extendedWaitUntil:
+    visible: Allow While Using App
+    timeout: 15000
+- tapOn: Allow While Using App
+- extendedWaitUntil:
+    visible: COULDN’T LOAD NEARBY
+    timeout: 45000
+- assertNotVisible: NEARBY NEEDS YOUR LOCATION
+- takeScreenshot: nearby-opted-in-network-error

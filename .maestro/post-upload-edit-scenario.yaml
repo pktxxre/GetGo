@@ -1,0 +1,8 @@
+appId: host.exp.Exponent
+---
+- runFlow: post-recovery-submit.yaml
+- runFlow: post-upload-edit.yaml
+- runFlow:
+    file: post-upload-complete.yaml
+    env:
+      TITLE: ${EDITED_TITLE}

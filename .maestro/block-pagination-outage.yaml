@@ -1,0 +1,22 @@
+appId: host.exp.Exponent
+---
+- openLink: ${PROJECT_URL}/--/settings
+- assertVisible: '@${HANDLE}'
+- tapOn: blocked accounts
+- assertVisible: '@${FIRST_HANDLE}'
+- tapOn: 'unblock @${FIRST_HANDLE}'
+- tapOn:
+    text: 'unblock @${FIRST_HANDLE}'
+    retryTapIfNoChange: false
+- assertNotVisible: '@${FIRST_HANDLE}'
+- scrollUntilVisible:
+    element:
+      text: load more blocked accounts
+    direction: DOWN
+    timeout: 90000
+- tapOn: load more blocked accounts
+- extendedWaitUntil:
+    visible: 'couldn’t load more accounts — try again.'
+    timeout: 60000
+- assertNotVisible: '@${LAST_HANDLE}'
+- takeScreenshot: block-page-retained-on-error

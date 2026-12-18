@@ -1,0 +1,26 @@
+appId: host.exp.Exponent
+---
+- scrollUntilVisible:
+    element:
+      text: PRIVATE
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    text: PRIVATE
+    retryTapIfNoChange: false
+- assertVisible:
+    text: PRIVATE
+    selected: true
+- tapOn:
+    text: post it
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    notVisible: post it
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      text: ${CAPTION}
+    direction: DOWN
+- assertVisible: ${TITLE}
+- assertVisible: ${CAPTION}
+- takeScreenshot: location-${CASE}-posted

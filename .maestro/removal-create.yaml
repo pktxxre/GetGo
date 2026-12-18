@@ -1,0 +1,57 @@
+appId: host.exp.Exponent
+---
+- stopApp: host.exp.Exponent
+- openLink: ${PROJECT_URL}/--/you
+- extendedWaitUntil:
+    visible: '@${HANDLE}'
+    timeout: 90000
+- assertVisible: YOUR LOG IS EMPTY
+- openLink: ${PROJECT_URL}${COMPOSE_URL}
+- extendedWaitUntil:
+    visible: choose a photo
+    timeout: 90000
+- assertVisible: you did this too
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: choose a photo
+- extendedWaitUntil:
+    visible: Photos
+    timeout: 15000
+- tapOn:
+    point: 17%, 25%
+- assertVisible: Choose
+- tapOn: Choose
+- assertVisible: replace photo
+- scrollUntilVisible:
+    element:
+      text: 'caption.*'
+    direction: DOWN
+    centerElement: true
+- tapOn: 'caption.*'
+- inputText: ${CAPTION}
+# Redo has no COST label. Its non-interactive photo is visible above the keyboard;
+# tap that image rather than scrolling toward an offscreen heading or using hideKeyboard.
+- tapOn: your photo
+- scrollUntilVisible:
+    element:
+      text: ${VISIBILITY}
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    text: ${VISIBILITY}
+    retryTapIfNoChange: false
+- assertVisible:
+    text: ${VISIBILITY}
+    selected: true
+- tapOn:
+    text: post it
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    notVisible: post it
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      text: ${CAPTION}
+    direction: DOWN
+- assertVisible: ${CAPTION}
+- takeScreenshot: removal-${CASE}-created

@@ -45,6 +45,7 @@ for (const visibility of ['public', 'private'] as const) {
     }
     await page.getByRole('button', { name: 'remove post for good', exact: true }).click();
     await expect(page.getByText('couldn’t confirm removal — try again to check.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'keep it', exact: true })).toHaveCount(0);
     expect(localSql(`select deleted_at is not null from public.posts where id=${quote(postId)};`)).toBe('t');
     await page.getByRole('button', { name: 'remove post for good', exact: true }).click();
     await expect(page).toHaveURL(/\/you$/);

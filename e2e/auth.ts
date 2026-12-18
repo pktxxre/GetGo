@@ -16,6 +16,14 @@ export async function signInThroughSave(page: Page, request: APIRequestContext,
 /** Complete the actual email-code and handle steps on the currently open auth surface. */
 export async function completeEmailOnboarding(page: Page, request: APIRequestContext,
   scenario: { email: string; handle: string }) {
+  await verifyEmailCode(page, request, scenario);
+  await page.getByRole('textbox', { name: 'your handle' }).fill(scenario.handle);
+  await page.getByRole('button', { name: 'claim it' }).click();
+}
+
+/** Real email-code sign-in only; stops wherever the sheet goes next (handle step for a new user). */
+export async function verifyEmailCode(page: Page, request: APIRequestContext,
+  scenario: { email: string }) {
   await page.getByRole('textbox', { name: 'your email' }).fill(scenario.email);
   await page.getByRole('button', { name: 'send me a code' }).click();
   await expect(page.getByRole('textbox', { name: '6-digit code' })).toBeVisible();
@@ -31,6 +39,12 @@ export async function completeEmailOnboarding(page: Page, request: APIRequestCon
   }).toBe(true);
   await page.getByRole('textbox', { name: '6-digit code' }).fill(token);
   await page.getByRole('button', { name: 'let me in' }).click();
-  await page.getByRole('textbox', { name: 'your handle' }).fill(scenario.handle);
-  await page.getByRole('button', { name: 'claim it' }).click();
+}
+
+/** A real OTP session that stops at the handle step: verified, signed in, `users.handle` NULL. */
+export async function leaveOnboardingUnfinished(page: Page, request: APIRequestContext,
+  scenario: { email: string }) {
+  await page.goto('/you');
+  await verifyEmailCode(page, request, scenario);
+  await expect(page.getByRole('textbox', { name: 'your handle' })).toBeVisible();
 }

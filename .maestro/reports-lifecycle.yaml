@@ -1,0 +1,93 @@
+appId: host.exp.Exponent
+---
+- stopApp: host.exp.Exponent
+- openLink: ${PROJECT_URL}/--/quest/${POST_ID}
+- extendedWaitUntil:
+    visible: ${TITLE}
+    timeout: 90000
+- scrollUntilVisible:
+    element:
+      text: report this quest
+    direction: DOWN
+    centerElement: true
+- tapOn: report this quest
+- assertVisible:
+    text: send report
+    enabled: false
+- tapOn: something else
+- tapOn:
+    text: close
+    point: 10%, 50%
+- tapOn: report this quest
+- assertVisible:
+    text: send report
+    enabled: false
+- tapOn: spam or a scam
+- tapOn: 'anything else.*'
+- waitForAnimationToEnd:
+    timeout: 5000
+- inputText: ${NOTE}
+- assertVisible: '.*${NOTE}.*'
+- takeScreenshot: report-${CASE}-note-keyboard
+# Ordinary scroll with the keyboard still open; no hideKeyboard or forced/JS send.
+- runFlow: reports-send.yaml
+- extendedWaitUntil:
+    visible: 'couldn’t send that — give it another go.'
+    timeout: 45000
+- assertVisible: '.*${NOTE}.*'
+- takeScreenshot: report-${CASE}-uncertain
+- scrollUntilVisible:
+    element:
+      text: send report
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    text: send report
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: '^(thanks — we’ll take a look|you’ve already reported this one — we’re on it.)$'
+    timeout: 45000
+- runFlow:
+    when:
+      visible: 'thanks — we’ll take a look'
+    commands:
+      - takeScreenshot: report-${CASE}-acknowledged
+      - tapOn: done
+- runFlow:
+    when:
+      visible: 'you’ve already reported this one — we’re on it.'
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: close
+          direction: UP
+      - tapOn:
+          text: close
+          point: 10%, 50%
+- tapOn: report this quest
+- assertVisible:
+    text: send report
+    enabled: false
+- tapOn: something else
+- tapOn: 'anything else.*'
+- waitForAnimationToEnd:
+    timeout: 5000
+- inputText: '${NOTE} duplicate'
+- assertVisible: '.*${NOTE} duplicate.*'
+- runFlow: reports-send.yaml
+- assertVisible: 'you’ve already reported this one — we’re on it.'
+- takeScreenshot: report-${CASE}-duplicate
+- scrollUntilVisible:
+    element:
+      text: close
+    direction: UP
+- tapOn:
+    text: close
+    point: 10%, 50%
+- scrollUntilVisible:
+    element:
+      text: go back
+    direction: UP
+- tapOn: go back
+- assertVisible: 'what’s new'
+- takeScreenshot: report-${CASE}-returned

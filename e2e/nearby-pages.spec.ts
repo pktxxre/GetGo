@@ -12,6 +12,43 @@ const test = base.extend<{ registerCleanup: (cleanup: () => void) => void }>({
 });
 type Post = { id: string; title: string; caption: string; lon: number; lat: number; owner: string; visibility: string; deleted?: boolean; unlocated?: boolean; empty?: boolean };
 
+test('a failed first Nearby read retries its chosen origin until update location is explicit', async ({ page, scenario }) => {
+  localSql(`update public.posts set geog=extensions.st_setsrid(extensions.st_makepoint(-0.1,51.5),4326)::extensions.geography
+    where id in (${scenario.quests.map((quest) => quote(quest.id)).join(',')});`);
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation({ longitude: -0.1, latitude: 51.5 });
+  await page.addInitScript(() => {
+    (window as any).__nearbyGPSCalls = 0;
+    const original = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+    navigator.geolocation.getCurrentPosition = (...args) => { (window as any).__nearbyGPSCalls++; return original(...args); };
+  });
+  let failing = true;
+  const attempts: any[] = [];
+  await page.route('**/rest/v1/rpc/feed_nearby_page?**', async (route) => {
+    attempts.push(route.request().postDataJSON());
+    if (failing) await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'test Nearby unavailable' }) });
+    else await route.continue();
+  });
+  await page.goto('/');
+  expect(await page.evaluate(() => (window as any).__nearbyGPSCalls)).toBe(0);
+  await page.getByRole('tab', { name: 'nearby', exact: true }).click();
+  const panel = page.getByRole('tabpanel', { name: 'nearby', exact: true });
+  await expect(panel.getByText('COULDN’T LOAD NEARBY', { exact: true })).toBeVisible();
+  await expect.poll(() => panel.evaluate((element) => Math.abs(element.getBoundingClientRect().left))).toBeLessThan(1);
+  await page.context().setGeolocation({ longitude: -0.2, latitude: 51.5 });
+  failing = false;
+  await panel.getByRole('button', { name: 'try again', exact: true }).click();
+  await expect(panel.getByRole('button', { name: scenario.quests[0].caption, exact: true })).toBeVisible();
+  expect(attempts.length).toBeGreaterThanOrEqual(2);
+  expect(attempts.every((body) => body.p_lon === -0.1 && body.p_lat === 51.5 && body.p_after_id === null)).toBe(true);
+  expect(await page.evaluate(() => (window as any).__nearbyGPSCalls)).toBe(1);
+  const movedReply = page.waitForResponse((response) => response.url().includes('/rpc/feed_nearby_page?') && response.request().postDataJSON().p_lon === -0.2);
+  await panel.getByRole('button', { name: 'update nearby location', exact: true }).click();
+  expect((await movedReply).ok()).toBe(true);
+  await expect(panel.getByRole('button', { name: scenario.quests[0].caption, exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__nearbyGPSCalls)).toBe(2);
+});
+
 test('nearby continues distance ties after a deleted anchor, reuses location on retry, and refreshes the loaded window', async ({ page, request, scenario, registerCleanup }, info) => {
   await signInThroughSave(page, request, scenario);
   const author = localSql(`select user_id from public.posts where id=${quote(scenario.quests[0].id)};`);

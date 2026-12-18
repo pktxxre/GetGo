@@ -1,0 +1,12 @@
+appId: host.exp.Exponent
+---
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    text: remove post for good
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: 'couldn’t confirm removal — try again to check.'
+    timeout: 60000
+- takeScreenshot: removal-${CASE}-uncertain
+- assertNotVisible: keep it

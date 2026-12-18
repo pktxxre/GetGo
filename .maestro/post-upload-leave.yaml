@@ -1,0 +1,18 @@
+appId: host.exp.Exponent
+---
+- scrollUntilVisible:
+    element:
+      text: go back
+    direction: UP
+    centerElement: false
+- tapOn:
+    text: go back
+    point: 10%, 50%
+- assertVisible: 'what’s new'
+- stopApp: host.exp.Exponent
+- openLink: ${PROJECT_URL}/--/compose
+- extendedWaitUntil:
+    visible: choose a photo
+    timeout: 90000
+- assertNotVisible: pick up where you left off
+- takeScreenshot: upload-abandoned-clean-compose

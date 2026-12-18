@@ -79,7 +79,66 @@ test('a lost upload acknowledgement retries the same immutable object and preser
   expect(countPosts(scenario.email)).toBe('0');
   await page.getByRole('button', { name: 'post it', exact: true }).click();
   await expect(page).toHaveURL(/\/quest\/[0-9a-f-]{36}$/);
+  expect(keys).toHaveLength(1); // The retry confirms the existing immutable object without resending it.
+  expect(countPosts(scenario.email)).toBe('1');
+});
+
+test('a failed upload that never landed retries the same key after a real missing-object read', async ({ page, request, scenario }) => {
+  await signInThroughSave(page, request, scenario);
+  const keys: string[] = [];
+  const metadataErrors: Promise<{ statusCode: string }>[] = [];
+  page.on('response', (res) => {
+    if (res.url().includes('/storage/v1/object/info/photos/')) metadataErrors.push(res.json());
+  });
+  await page.route('**/storage/v1/object/photos/**', async (route) => {
+    if (route.request().method() !== 'POST') { await route.continue(); return; }
+    keys.push(new URL(route.request().url()).pathname);
+    if (keys.length === 1) await route.abort('failed');
+    else await route.continue();
+  });
+  await compose(page);
+  await page.getByRole('button', { name: 'post it', exact: true }).click();
+  await expect(page.getByText('couldn’t post that — give it another go.')).toBeVisible();
+  expect(countPosts(scenario.email)).toBe('0');
+  await page.getByRole('button', { name: 'post it', exact: true }).click();
+  await expect(page).toHaveURL(/\/quest\/[0-9a-f-]{36}$/);
   expect(keys).toEqual([keys[0], keys[0]]);
+  // Storage transports its missing-object statusCode 404 inside an HTTP 400 response.
+  expect((await Promise.all(metadataErrors)).map((error) => String(error.statusCode))).toEqual(['404']);
+  expect(countPosts(scenario.email)).toBe('1');
+});
+
+test('an unreadable upload acknowledgement check retains the draft without resending or posting', async ({ page, request, scenario }) => {
+  await signInThroughSave(page, request, scenario);
+  let uploads = 0;
+  let checks = 0;
+  await page.route('**/storage/v1/object/photos/**', async (route) => {
+    if (route.request().method() !== 'POST') { await route.continue(); return; }
+    uploads++;
+    expect((await route.fetch()).ok()).toBe(true);
+    await route.abort('failed');
+  });
+  await page.route('**/storage/v1/object/info/photos/**', async (route) => {
+    checks++;
+    if (checks === 1) await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ statusCode: '503', message: 'local QA metadata unavailable' }) });
+    else await route.continue();
+  });
+  await compose(page);
+  const post = page.getByRole('button', { name: 'post it', exact: true });
+  await post.click();
+  const error = page.getByText('couldn’t post that — give it another go.');
+  await expect(error).toBeVisible();
+  await post.click();
+  await expect.poll(() => checks).toBe(1);
+  await expect(error).toBeVisible();
+  await expect(post).toBeEnabled();
+  expect(uploads).toBe(1);
+  expect(countPosts(scenario.email)).toBe('0');
+  await expect(page.getByRole('textbox', { name: 'quest name' })).toHaveValue('a post worth keeping');
+  await post.click();
+  await expect(page).toHaveURL(/\/quest\/[0-9a-f-]{36}$/);
+  expect(checks).toBe(2);
+  expect(uploads).toBe(1);
   expect(countPosts(scenario.email)).toBe('1');
 });
 

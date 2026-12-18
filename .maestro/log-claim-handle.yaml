@@ -1,0 +1,25 @@
+appId: host.exp.Exponent
+---
+# OTP comes from this run's Mailpit message, obtained only after the real UI request.
+- tapOn:
+    text: 6-digit code
+    retryTapIfNoChange: true
+- waitForAnimationToEnd:
+    timeout: 5000
+- inputText: ${OTP}
+- assertVisible: '.*${OTP}.*'
+- assertVisible:
+    text: let me in
+    enabled: true
+- tapOn:
+    text: let me in
+    retryTapIfNoChange: false
+- assertVisible: pick your handle
+- tapOn: your handle
+- inputText: ${HANDLE}
+- tapOn: claim it
+- assertVisible: "@${HANDLE}"
+- assertVisible:
+    text: quests
+    selected: true
+- takeScreenshot: cold-log-handle-claimed

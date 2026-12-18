@@ -1,0 +1,10 @@
+appId: host.exp.Exponent
+---
+- tapOn: try again
+- extendedWaitUntil:
+    visible: update nearby location
+    timeout: 45000
+- assertVisible: 'native smoke ${TAG} 0'
+- assertNotVisible: COULDN’T LOAD NEARBY
+- assertNotVisible: Allow While Using App
+- takeScreenshot: nearby-original-origin-retried

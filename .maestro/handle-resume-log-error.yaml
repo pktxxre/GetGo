@@ -1,0 +1,22 @@
+appId: host.exp.Exponent
+---
+# The runner arms exactly one REST 500 on the cold handle read.
+- stopApp: host.exp.Exponent
+- openLink: ${PROJECT_URL}/--/you
+- extendedWaitUntil:
+    visible: "couldn’t load your profile."
+    timeout: 90000
+- assertVisible: your quests
+- assertNotVisible: pick your handle
+- assertNotVisible: your email
+- takeScreenshot: handle-resume-log-error
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    text: retry profile
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible: pick your handle
+    timeout: 45000
+- assertNotVisible: "couldn’t load your profile."
+- takeScreenshot: handle-resume-log-missing

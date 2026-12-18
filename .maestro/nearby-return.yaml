@@ -1,0 +1,14 @@
+appId: host.exp.Exponent
+---
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: 'native smoke ${TAG} 0'
+- assertVisible: 'native quest ${TAG} 0'
+- tapOn: go back
+- assertVisible:
+    text: nearby
+    selected: true
+- assertVisible: update nearby location
+- assertVisible: 'native smoke ${TAG} 0'
+- assertNotVisible: Allow While Using App
+- takeScreenshot: nearby-quest-return
