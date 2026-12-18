@@ -3,6 +3,9 @@ select plan(11);
 insert into auth.users(id,instance_id,email) values
  ('a0560000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000000','bookmark-manager-a@getgo.test'),
  ('a0560000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000000','bookmark-manager-b@getgo.test');
+-- create_post needs a byline (034): fixture authors finished onboarding.
+update public.users set handle = 't_' || right(replace(id::text,'-',''),17)
+  where id in ('a0560000-0000-0000-0000-000000000001','a0560000-0000-0000-0000-000000000002');
 insert into public.quest_templates(id,slug,title,origin) values
  ('c0560000-0000-0000-0000-000000000001','manager-private-source','private-source public template','curated'),
  ('c0560000-0000-0000-0000-000000000002','manager-no-source','public template without a post','curated');

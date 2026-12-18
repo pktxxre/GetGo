@@ -13,6 +13,9 @@ insert into auth.users (id, instance_id, email) values
   ('88888888-8888-8888-8888-888888888888', '00000000-0000-0000-0000-000000000000', 'u1@getgo.test'),
   ('99999999-9999-9999-9999-999999999999', '00000000-0000-0000-0000-000000000000', 'u2@getgo.test'),
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-000000000000', 'u3@getgo.test');
+-- create_post needs a byline (034): fixture authors finished onboarding.
+update public.users set handle = 't_' || right(replace(id::text,'-',''),17)
+  where id in ('88888888-8888-8888-8888-888888888888','99999999-9999-9999-9999-999999999999','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
 insert into public.quest_templates (id, slug, title, origin)
   values ('66666666-6666-6666-6666-666666666666', 't-post', 'x', 'curated');
 

@@ -4,6 +4,9 @@ select plan(8);
 insert into auth.users(id,instance_id,email) values
   ('a3100000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000000','retry-a@getgo.test'),
   ('a3100000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000000','retry-b@getgo.test');
+-- create_post needs a byline (034): fixture authors finished onboarding.
+update public.users set handle = 't_' || right(replace(id::text,'-',''),17)
+  where id in ('a3100000-0000-0000-0000-000000000001','a3100000-0000-0000-0000-000000000002');
 create temporary table retry_result(result jsonb) on commit drop;
 grant insert on retry_result to authenticated;
 set local role authenticated;

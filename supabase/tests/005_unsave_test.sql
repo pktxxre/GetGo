@@ -4,6 +4,9 @@ select plan(14);
 insert into auth.users(id,instance_id,email) values
  ('a0500000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000000','unsave-a@getgo.test'),
  ('a0500000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000000','unsave-b@getgo.test');
+-- create_post needs a byline (034): fixture authors finished onboarding.
+update public.users set handle = 't_' || right(replace(id::text,'-',''),17)
+  where id in ('a0500000-0000-0000-0000-000000000001','a0500000-0000-0000-0000-000000000002');
 insert into public.quest_templates(id,slug,title,origin) values
  ('c0500000-0000-0000-0000-000000000001','unsave-shared','shared quest','curated'),
  ('c0500000-0000-0000-0000-000000000002','unsave-other','another quest','curated');

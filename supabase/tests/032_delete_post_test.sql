@@ -4,6 +4,9 @@ insert into auth.users(id,instance_id,email) values
  ('a3200000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000000','delete-post-a@getgo.test'),
  ('a3200000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000000','delete-post-b@getgo.test'),
  ('a3200000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000000','delete-post-c@getgo.test');
+-- create_post needs a byline (034): fixture authors finished onboarding.
+update public.users set handle = 't_' || right(replace(id::text,'-',''),17)
+  where id in ('a3200000-0000-0000-0000-000000000001','a3200000-0000-0000-0000-000000000002','a3200000-0000-0000-0000-000000000003');
 insert into public.quest_templates(id,slug,title,origin) values
  ('c3200000-0000-0000-0000-000000000001','remove-post-history','shared quest','curated');
 set local role authenticated;

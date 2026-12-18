@@ -35,7 +35,8 @@ const client = `set local role authenticated; set local request.jwt.claims='{"su
 const rpc = `select public.create_post('${post}',array['${author}/${post}/0.jpg'],p_caption=>'one intent');`;
 let first, second;
 try {
-  sql(`insert into auth.users(id,instance_id,email) values ('${author}','00000000-0000-0000-0000-000000000000','post-race-${author}@getgo.test');`);
+  sql(`insert into auth.users(id,instance_id,email) values ('${author}','00000000-0000-0000-0000-000000000000','post-race-${author}@getgo.test');
+    update public.users set handle='race_${author.replace(/-/g, '').slice(0, 15)}' where id='${author}';`);
   first = launch(`begin; ${client} ${rpc} select 'READY';\n`);
   await until(() => first.output().includes('READY'));
   second = launch(`set application_name='${application}'; begin; ${client} ${rpc} commit;\n`);
