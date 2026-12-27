@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>privacy · getgo</title>
+<meta name="description" content="How the GetGo app handles your data.">
+<link rel="icon" href="../favicon.png">
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+<main>
+<nav class="top"><a class="wordmark" href="../">getgo</a><span class="links"><a href="../privacy/" aria-current="page">privacy</a><a href="../support/">support</a></span></nav>
+
+<h1>privacy</h1>
+<p class="label updated">last updated 27 dec 2026</p>
+
+<p class="lead">this policy covers the GetGo app, run by GetGo. getgo is a diary of sidequests people actually went on. we collect the little we need to run it, we don’t sell it, and we don’t track you across other apps. no ad networks, no third-party analytics.</p>
+
+<section>
+<p class="label">what we collect</p>
+<dl>
+<dt>— your email</dt>
+<dd>so you can sign in. we never show it to anyone else.</dd>
+<dt>— your profile, quests, comments and photos</dt>
+<dd>your profile starts private. all published posts appear in feeds. a private profile hides your name and profile link and keeps your profile and saved quests hidden. a public profile shows your name on posts and shares your profile and saved quests. named saved collections stay private to you. comments on a readable post can be read by anyone who can see that post. photos, comments, captions or locations you share can still identify you.</dd>
+<dt>— roughly where a quest happened</dt>
+<dd>only when you add a location to a post, or ask for quests near you. you can say no and the app still works.</dd>
+<dt>— a notification token</dt>
+<dd>if you allow notifications, we link a device push token to your account to send quest activity through Expo and Apple (or Google on Android). notification types can be switched off in settings.</dd>
+<dt>— an anonymous id</dt>
+<dd>a random number on your device so we can count how many people showed up. once you sign in it’s linked to your account, so we can count who signed up; deleting your account removes that link. it isn’t tied to your phone or any ad network.</dd>
+</dl>
+</section>
+
+<section>
+<p class="label">where it lives</p>
+<p>on supabase (postgres + file storage), who host it for us and process it on our instructions. notification delivery also uses Expo and your phone’s notification provider. drafts stay on this device until you post them. we don’t sell or rent your data, ever.</p>
+</section>
+
+<section>
+<p class="label">your photos</p>
+<p>a post needs a photo, and photos you post are published with the post. we only read the photo you choose — the app never browses your library in the background. uploaded photos use permission-checked links. a private profile hides your identity and profile collections, not your published posts. removing a post stops new access, but cannot remove downloaded copies or immediately invalidate previously shared or cached links.</p>
+</section>
+
+<section>
+<p class="label">kept post attempts</p>
+<p>before sending a post, we keep its text, chosen location and uploaded photo paths on this device so you can check or finish it after reopening the app. no extra photo copy is kept in that reminder. it’s shown only when you’re signed into the same account. checking a successful post clears the reminder; you can also forget it in the post screen. signing out alone doesn’t clear it. clearing this app’s data clears it too.</p>
+</section>
+
+<section>
+<p class="label">deleting your account</p>
+<p>settings → delete account, in the app, no email required. that signs you out for good and frees your handle. the quests you already posted stay in the archive — other people’s rarity counts and “you’re the 4th ever” stamps are built on them, and rewriting someone else’s history isn’t ours to do. they’re no longer attached to an account you can sign into. to remove one post from the feed and your log, open it and choose “remove this post”. its completion record stays so other people’s stamps don’t change. photo links already shared may still work; contact us below if you need the photo itself removed.</p>
+</section>
+
+<section>
+<p class="label">age</p>
+<p>getgo is for people 13 and over. if you’re younger, don’t sign up.</p>
+</section>
+
+<section>
+<p class="label">this website</p>
+<p>this site has no cookies, no analytics and no scripts. it’s hosted by GitHub Pages, which may log visitors’ IP addresses to keep the service secure.</p>
+</section>
+
+<section>
+<p class="label">ask us anything</p>
+<p>want a copy of your data, a correction, or everything wiped? email us and we’ll sort it.</p>
+<p><a class="contact" href="mailto:atloexo@gmail.com">atloexo@gmail.com</a></p>
+</section>
+
+<footer>getgo · <a href="../support/">support</a></footer>
+</main>
+</body>
+</html>

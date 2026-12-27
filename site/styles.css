@@ -1,0 +1,45 @@
+/* GetGo site — privacy + support. GetGo's original light palette (pre-TF3 tokens), app type.
+   Self-hosted fonts and no scripts: no third-party requests from this site. */
+@font-face { font-family: "Fraunces"; src: url("fonts/Fraunces_400Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Schibsted Grotesk"; src: url("fonts/SchibstedGrotesk_400Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Schibsted Grotesk"; src: url("fonts/SchibstedGrotesk_600SemiBold.ttf") format("truetype"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Martian Mono"; src: url("fonts/MartianMono_500Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
+
+:root {
+  --ground: #F3EEE4; --surface: #FFFDF8; --ink: #17150F; --muted: #6B6558;
+  --rule: #DCD4C4; --brand: #2C5545;
+}
+* { box-sizing: border-box; }
+html { background: var(--ground); -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; color: var(--ink); background: var(--ground);
+  font: 400 17px/1.55 "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+main { max-width: 680px; margin: 0 auto; padding: 28px 20px 96px; }
+a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+a:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 2px; }
+.wordmark {
+  display: inline-block; font: 400 30px/1 "Fraunces", Georgia, serif; letter-spacing: -0.02em;
+  color: var(--brand); text-decoration: none;
+}
+nav.top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+nav.top .links { display: flex; gap: 18px; font-size: 15px; }
+nav.top .links a { color: var(--muted); text-decoration: none; }
+nav.top .links a[aria-current="page"] { color: var(--ink); }
+h1 { font: 400 44px/1.05 "Fraunces", Georgia, serif; letter-spacing: -0.02em; margin: 48px 0 12px; }
+.label {
+  font: 500 11px/1.4 "Martian Mono", ui-monospace, monospace; letter-spacing: 0.12em;
+  text-transform: uppercase; color: var(--muted); margin: 0 0 10px;
+}
+.updated { margin-bottom: 28px; }
+.lead { font-size: 19px; margin: 0 0 8px; }
+section { border-top: 1px solid var(--rule); padding-top: 22px; margin-top: 26px; }
+section p { margin: 0 0 12px; }
+dl { margin: 0; }
+dt { font-weight: 600; margin-top: 14px; }
+dd { margin: 2px 0 0; color: var(--muted); }
+ul { padding-left: 1.1em; margin: 0; }
+li { margin: 0 0 10px; }
+.contact { font: 500 15px/1.4 "Martian Mono", ui-monospace, monospace; }
+footer { margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--rule); color: var(--muted); font-size: 14px; }
+@media (max-width: 420px) { h1 { font-size: 38px; margin-top: 36px; } body { font-size: 16px; } }

@@ -12,3 +12,6 @@ __tests__/
 e2e/
 .env
 *.log
+
+# Static privacy/support website (GitHub Pages, WEBSITE.md) — not part of the app.
+/site/
