@@ -1,0 +1,21 @@
+.invite-page { max-width: 600px; }
+h1 { max-width: 460px; }
+h2 { font: 600 19px/1.35 "Schibsted Grotesk", sans-serif; margin: 0 0 12px; }
+.invite-ticket { border: 1px solid var(--rule); border-radius: 16px; padding: 24px; background: var(--surface); margin-top: 32px; }
+.invite-ticket p { color: var(--muted); }
+#invite-code { width: 100%; padding: 14px 0; border: 0; border-radius: 0; background: transparent; color: var(--ink); font: 400 clamp(22px,6vw,34px)/1.4 "Fraunces",serif; letter-spacing: .14em; text-align: center; }
+#invite-code::placeholder { font: 400 16px/1.5 "Schibsted Grotesk",sans-serif; letter-spacing: normal; }
+button,.primary,.secondary { min-height: 48px; display: flex; align-items: center; justify-content: center; padding: 12px 20px; font: 600 16px/1.5 "Schibsted Grotesk",sans-serif; cursor: pointer; }
+button { width: 100%; border: 1px solid var(--ink); border-radius: 999px; background: transparent; color: var(--ink); margin-top: 8px; }
+.invite-actions { display: grid; gap: 12px; margin-top: 24px; }
+.primary { border-radius: 999px; background: var(--ink); color: var(--ground); text-decoration: none; text-align: center; }
+.secondary { color: var(--ink); text-align: center; }
+.note,#copy-status { font-size: 15px; color: var(--muted); }
+#copy-status:empty { display: none; }
+ol { padding-left: 1.4em; }
+li { margin-bottom: 16px; }
+button:focus-visible,input:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+button:active,.primary:active { opacity: .64; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+@media (max-width: 360px) { .invite-ticket { padding: 18px; } }

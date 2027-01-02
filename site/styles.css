@@ -1,5 +1,5 @@
 /* GetGo site — privacy + support. GetGo's original light palette (pre-TF3 tokens), app type.
-   Self-hosted fonts and no scripts: no third-party requests from this site. */
+   Self-hosted fonts; invite-page JavaScript is local only, with no tracking requests. */
 @font-face { font-family: "Fraunces"; src: url("fonts/Fraunces_400Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "Schibsted Grotesk"; src: url("fonts/SchibstedGrotesk_400Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "Schibsted Grotesk"; src: url("fonts/SchibstedGrotesk_600SemiBold.ttf") format("truetype"); font-weight: 600; font-display: swap; }

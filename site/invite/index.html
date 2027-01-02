@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="A sidequest is better together. Keep your friend's GetGo invite code for signup.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<title>you're invited · getgo</title>
+<link rel="icon" href="../favicon.png">
+<link rel="stylesheet" href="../styles.css">
+<link rel="stylesheet" href="invite.css">
+<script src="config.js" defer></script>
+<script src="invite.js" defer></script>
+</head>
+<body>
+<main class="invite-page">
+<a class="wordmark" href="../">getgo</a>
+<h1>a sidequest is better together.</h1>
+<p class="lead">real things people went and did. discover a few, save your favourites, and bring your people. london first.</p>
+<section class="invite-ticket" aria-labelledby="code-heading">
+<h2 id="code-heading">your friend's invite code</h2>
+<p id="code-help">keep this code and enter it when you create your account.</p>
+<label class="sr-only" for="invite-code">invite code</label>
+<input id="invite-code" readonly autocomplete="off" spellcheck="false" aria-describedby="code-help" value="" placeholder="ask your friend for their code">
+<button id="copy-code" type="button" hidden>copy invite code</button>
+<p id="copy-status" role="status" aria-live="polite"></p>
+</section>
+<div class="invite-actions">
+<a id="download" class="primary" href="mailto:atloexo@gmail.com?subject=GetGo%20beta%20access">request beta access</a>
+<a id="open-app" class="secondary" hidden>already installed? open GetGo</a>
+</div>
+<p id="download-note" class="note">GetGo is in beta. request access by email, then keep your friend's code for signup.</p>
+<section>
+<h2>from invite to first sidequest</h2>
+<ol>
+<li><strong>keep the code.</strong> copy it above or find it in your friend's message.</li>
+<li><strong>get GetGo.</strong> install through your beta invitation, or open the app if you already have it.</li>
+<li><strong>create your account.</strong> verify your email, add the code, and finish setup. that's when your friend receives credit.</li>
+</ol>
+<p class="note">installation may not remember your invite. entering the code makes sure the right friend gets credit. sharing alone doesn't count.</p>
+</section>
+<footer><a href="../privacy/">privacy</a> · <a href="../support/">support</a></footer>
+<noscript><p>JavaScript is off. find the eight-character code in your friend's message, then enter it during signup. you can request beta access using the email link above.</p></noscript>
+</main>
+</body>
+</html>
